@@ -26,10 +26,34 @@ jobs:
           npm install react-is --no-save --legacy-peer-deps
           npm run build
 
-      - name: Copier l'API PHP si présente
+      - name: Copier l'API PHP et adapter pour PHP 7.4
         run: |
           if [ -d "api" ]; then cp -r api dist/; fi
           if [ -f ".htaccess" ]; then cp .htaccess dist/; fi
+          if [ -d "dist/api" ]; then
+            php -r '
+              $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("dist/api"));
+              foreach ($it as $file) {
+                if ($file->getExtension() !== "php") continue;
+                $path = $file->getPathname();
+                $code = file_get_contents($path);
+
+                // Retire les types PHP 8 non reconnus en PHP 7.4 (mixed, ?mixed, types union)
+                $code = preg_replace("/\??\bmixed\s+(?=\$)/", "", $code);
+                $code = preg_replace("/:\s*\??\bmixed\b/", "", $code);
+                $code = preg_replace("/\b(?:array|string|int|float|bool|object|null)(?:\|(?:array|string|int|float|bool|object|null))+\s+(?=\$)/", "", $code);
+                $code = preg_replace("/:\s*(?:array|string|int|float|bool|object|null|void)(?:\|(?:array|string|int|float|bool|object|null|void))+/", "", $code);
+
+                // Ajoute des équivalents PHP 7.4 pour str_contains / str_starts_with / str_ends_with
+                $polyfill = "if (!function_exists(\"str_contains\")) { function str_contains(\$h, \$n) { return \$n === \"\" || strpos((string)\$h, (string)\$n) !== false; } }\n"
+                  . "if (!function_exists(\"str_starts_with\")) { function str_starts_with(\$h, \$n) { return \$n === \"\" || strncmp((string)\$h, (string)\$n, strlen((string)\$n)) === 0; } }\n"
+                  . "if (!function_exists(\"str_ends_with\")) { function str_ends_with(\$h, \$n) { return \$n === \"\" || substr((string)\$h, -strlen((string)\$n)) === (string)\$n; } }\n";
+                $code = preg_replace("/^<\?php\b/", "<?php\n" . $polyfill, $code, 1);
+
+                file_put_contents($path, $code);
+              }
+            '
+          fi
 
       - name: Publier le dossier dist sur la branche plesk-deploy
         uses: peaceiris/actions-gh-pages@v4
