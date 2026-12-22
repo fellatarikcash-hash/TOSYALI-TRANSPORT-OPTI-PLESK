@@ -10,9 +10,9 @@ declare(strict_types=1);
  */
 
 define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
-define('DB_NAME', getenv('DB_NAME') ?: 'REMPLACER_PAR_NOM_BASE');
-define('DB_USER', getenv('DB_USER') ?: 'REMPLACER_PAR_UTILISATEUR');
-define('DB_PASS', getenv('DB_PASS') ?: 'REMPLACER_PAR_MOT_DE_PASSE');
+define('DB_NAME', getenv('DB_NAME') ?: 'TransportOptim');
+define('DB_USER', getenv('DB_USER') ?: 'TransportOptim1998');
+define('DB_PASS', getenv('DB_PASS') ?: 'Z2phDii!U4uod&v7');
 
 /**
  * Connexion PDO partagée (utf8mb4, requêtes préparées natives).
