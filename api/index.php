@@ -832,7 +832,7 @@ try {
                 $cnt = (int)$pdo->query("SELECT COUNT(*) FROM `$tbl`")->fetchColumn();
                 $counts[$tbl] = $cnt;
                 $tablesFound[] = $tbl;
-            } catch (Throwable) {
+            } catch (Throwable $e) {
                 // table absente
             }
         }
