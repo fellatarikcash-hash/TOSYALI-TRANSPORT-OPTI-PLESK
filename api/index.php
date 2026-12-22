@@ -1502,20 +1502,44 @@ try {
             sendError('E-mail requis.', 400);
         }
         $pwdHash = hashIfProvided($b['password'] ?? $b['mot_de_passe_hash'] ?? null);
-        $st = $pdo->prepare(
-            'INSERT INTO `utilisateurs` (`nom`, `email`, `telephone`, `role`, `service`, `statut`, `mot_de_passe_hash`, `created_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
-        );
-        $st->execute([
-            (string)($b['nom'] ?? $email),
-            $email,
-            $b['telephone'] ?? null,
-            (string)($b['role'] ?? 'lecteur'),
-            (string)($b['service'] ?? 'Exploitation'),
-            (string)($b['statut'] ?? 'actif'),
-            $pwdHash,
-        ]);
-        $newId = (int)$pdo->lastInsertId();
+
+        $existing = $pdo->prepare('SELECT `id` FROM `utilisateurs` WHERE LOWER(`email`) = ? LIMIT 1');
+        $existing->execute([$email]);
+        $existingId = $existing->fetchColumn();
+
+        if ($existingId) {
+            $sets = ['`nom` = ?', '`telephone` = ?', '`role` = ?', '`service` = ?', '`statut` = ?'];
+            $params = [
+                (string)($b['nom'] ?? $email),
+                $b['telephone'] ?? null,
+                (string)($b['role'] ?? 'lecteur'),
+                (string)($b['service'] ?? 'Exploitation'),
+                (string)($b['statut'] ?? 'actif'),
+            ];
+            if ($pwdHash !== null && $pwdHash !== '') {
+                $sets[] = '`mot_de_passe_hash` = ?';
+                $params[] = $pwdHash;
+            }
+            $params[] = (int)$existingId;
+            $pdo->prepare('UPDATE `utilisateurs` SET ' . implode(', ', $sets) . ' WHERE `id` = ?')->execute($params);
+            $newId = (int)$existingId;
+        } else {
+            $st = $pdo->prepare(
+                'INSERT INTO `utilisateurs` (`nom`, `email`, `telephone`, `role`, `service`, `statut`, `mot_de_passe_hash`, `created_at`)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+            );
+            $st->execute([
+                (string)($b['nom'] ?? $email),
+                $email,
+                $b['telephone'] ?? null,
+                (string)($b['role'] ?? 'lecteur'),
+                (string)($b['service'] ?? 'Exploitation'),
+                (string)($b['statut'] ?? 'actif'),
+                $pwdHash,
+            ]);
+            $newId = (int)$pdo->lastInsertId();
+        }
+
         $fetch = $pdo->prepare('SELECT * FROM `utilisateurs` WHERE `id` = ?');
         $fetch->execute([$newId]);
         sendJson(['ok' => true, 'data' => sanitizeUserRow($fetch->fetch() ?: ['id' => $newId, 'email' => $email, 'nom' => $b['nom'] ?? $email, 'role' => $b['role'] ?? 'lecteur'])], 201);
@@ -2342,7 +2366,15 @@ try {
     sendError("Route API introuvable : $method $route", 404);
 } catch (PDOException $e) {
     error_log('[TransportOptim API PDO] ' . $e->getMessage());
-    sendError('Erreur de base de données MySQL. Vérifiez la configuration api/config.php sur Plesk.', 500);
+    $code = (int)$e->getCode();
+    $msg = $e->getMessage();
+    if ($code === 1062 || strpos($msg, 'Duplicate entry') !== false) {
+        sendError('Un utilisateur ou enregistrement avec cet identifiant ou cet e-mail existe déjà.', 409);
+    } elseif ($code === 1045 || strpos($msg, 'Access denied') !== false) {
+        sendError('Erreur de connexion MySQL : identifiants incorrects dans api/config.php.', 500);
+    } else {
+        sendError('Erreur MySQL : ' . $msg, 500);
+    }
 } catch (Throwable $e) {
     error_log('[TransportOptim API] ' . $e->getMessage());
     sendError('Erreur interne du serveur API PHP.', 500);

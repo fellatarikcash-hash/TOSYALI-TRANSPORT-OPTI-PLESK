@@ -60,6 +60,7 @@ import {
   testSupabaseConnection,
   auditSupabaseSchema,
   fetchEmployesFromSupabase,
+  fetchUtilisateursFromSupabase,
   syncEmployesToSupabase,
   syncPointsRamassageToSupabase,
   syncLignesToSupabase,
@@ -211,6 +212,31 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
   const [usersList, setUsersList] = useState<AppUser[]>(() => {
     return initialUsers && initialUsers.length > 0 ? initialUsers : StorageService.getUsers();
   });
+  const [isRefreshingUsers, setIsRefreshingUsers] = useState(false);
+
+  const handleRefreshUsers = async () => {
+    setIsRefreshingUsers(true);
+    try {
+      const remoteUsers = await fetchUtilisateursFromSupabase();
+      if (remoteUsers && remoteUsers.length > 0) {
+        setUsersList(remoteUsers);
+        StorageService.saveUsers(remoteUsers);
+        if (onSaveUsers) {
+          onSaveUsers(remoteUsers);
+        }
+      }
+    } catch (e: any) {
+      console.warn('Erreur chargement utilisateurs depuis MySQL Plesk:', e);
+    } finally {
+      setIsRefreshingUsers(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'utilisateurs') {
+      void handleRefreshUsers();
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     if (initialUsers && initialUsers.length > 0) {
@@ -661,8 +687,10 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
         passwordSavedRemote = res.passwordSavedRemote !== false;
         const newId = res.data?.id ? `usr-sb-${res.data.id}` : userToSave.id;
         const savedUser = { ...userToSave, id: newId };
-        updated = [...usersList, savedUser];
-        onLogAudit('CREATION_UTILISATEUR', userToSave.email, `Création utilisateur (${userToSave.role}) avec mot de passe dans Supabase.`);
+        updated = usersList.some((u) => u.email.toLowerCase() === userToSave.email.toLowerCase())
+          ? usersList.map((u) => (u.email.toLowerCase() === userToSave.email.toLowerCase() ? savedUser : u))
+          : [...usersList, savedUser];
+        onLogAudit('CREATION_UTILISATEUR', userToSave.email, `Création utilisateur (${userToSave.role}) avec mot de passe dans MySQL Plesk.`);
       }
 
       if (passwordHash) {
@@ -678,6 +706,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       setEditingUser(null);
       setUserPasswordInput('');
       setUserPasswordConfirm('');
+      void handleRefreshUsers();
       setSyncFeedback({
         type: 'success',
         message:
@@ -943,13 +972,25 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                 </div>
               </div>
 
-              <button
-                onClick={handleOpenCreateUser}
-                className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-2 shadow-sm transition-colors self-start sm:self-auto"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>{tr('Nouvel utilisateur', 'New User')}</span>
-              </button>
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshUsers()}
+                  disabled={isRefreshingUsers}
+                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Actualiser la liste des utilisateurs depuis la base de données MySQL Plesk"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingUsers ? 'animate-spin' : ''}`} />
+                  <span>{isRefreshingUsers ? tr('Chargement...', 'Loading...') : tr('Actualiser', 'Refresh')}</span>
+                </button>
+                <button
+                  onClick={handleOpenCreateUser}
+                  className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>{tr('Nouvel utilisateur', 'New User')}</span>
+                </button>
+              </div>
             </div>
 
             {/* RBAC 3-Tier Definition Cards */}

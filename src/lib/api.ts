@@ -3,25 +3,68 @@
  * Le jeton d'authentification Bearer est conservé exclusivement en mémoire vive.
  */
 
-export const API_BASE_URL = 'https://TRANSPORT.OPTI.geocimetiere.org/api';
+export const API_BASE_URL =
+  typeof window !== 'undefined'
+    ? window.location.hostname.toLowerCase().includes('geocimetiere.org')
+      ? '/api'
+      : (import.meta.env.VITE_API_BASE_URL || 'https://transport.opti.geocimetiere.org/api')
+    : (process.env.VITE_API_BASE_URL || '/api');
 
+const TOKEN_STORAGE_KEY = 'transportoptim_api_token';
 let memoryAuthToken: string | null = null;
 
 export function setApiAuthToken(token: string | null): void {
   memoryAuthToken = token && token.trim().length > 0 ? token.trim() : null;
+  if (typeof window !== 'undefined') {
+    try {
+      if (memoryAuthToken) {
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, memoryAuthToken);
+      } else {
+        sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function getApiAuthToken(): string | null {
-  return memoryAuthToken;
+  if (memoryAuthToken) return memoryAuthToken;
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+      if (stored && stored.trim().length > 0) {
+        memoryAuthToken = stored.trim();
+        return memoryAuthToken;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
 }
 
 export function clearApiAuthToken(): void {
   memoryAuthToken = null;
+  if (typeof window !== 'undefined') {
+    try {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function buildApiUrl(path: string): string {
   if (!path) return API_BASE_URL;
   const clean = path.startsWith('/') ? path : `/${path}`;
+  if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+    if (clean === '/api') return API_BASE_URL;
+    if (clean.startsWith('/api/')) {
+      return `${API_BASE_URL}${clean.slice(4)}`;
+    }
+    return `${API_BASE_URL}${clean}`;
+  }
   if (clean === '/api' || clean.startsWith('/api/')) {
     return clean;
   }
