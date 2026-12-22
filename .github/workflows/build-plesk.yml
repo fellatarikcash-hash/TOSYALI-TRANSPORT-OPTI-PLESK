@@ -20,7 +20,13 @@ jobs:
         with:
           node-version: 22
 
-      - name: Installer et compiler
+      - name: Installer PHP 7.4 pour vérifier la compatibilité réelle
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          coverage: none
+
+      - name: Installer et compiler le front-end
         run: |
           npm install --legacy-peer-deps
           npm install react-is --no-save --legacy-peer-deps
@@ -30,35 +36,73 @@ jobs:
         run: |
           if [ -d "api" ]; then cp -r api dist/; fi
           if [ -f ".htaccess" ]; then cp .htaccess dist/; fi
+
           if [ -d "dist/api" ]; then
-            php -r '
-              $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("dist/api"));
-              foreach ($it as $file) {
-                if ($file->getExtension() !== "php") continue;
-                $path = $file->getPathname();
-                $code = file_get_contents($path);
+            php << 'EOF'
+          <?php
+          $union = '(?:array|string|int|float|bool|object|null|false|true|void|self|static|iterable|callable|never)';
 
-                // Retire les types PHP 8 non reconnus en PHP 7.4 (mixed, ?mixed, types union)
-                $code = preg_replace("/\??\bmixed\s+(?=\$)/", "", $code);
-                $code = preg_replace("/:\s*\??\bmixed\b/", "", $code);
-                $code = preg_replace("/\b(?:array|string|int|float|bool|object|null)(?:\|(?:array|string|int|float|bool|object|null))+\s+(?=\$)/", "", $code);
-                $code = preg_replace("/:\s*(?:array|string|int|float|bool|object|null|void)(?:\|(?:array|string|int|float|bool|object|null|void))+/", "", $code);
+          $polyfill = "\n// Compatibilité PHP 7.4\n"
+            . "if (!function_exists('str_contains')) { function str_contains(\$h, \$n) { return \$n === '' || strpos((string)\$h, (string)\$n) !== false; } }\n"
+            . "if (!function_exists('str_starts_with')) { function str_starts_with(\$h, \$n) { return \$n === '' || strncmp((string)\$h, (string)\$n, strlen((string)\$n)) === 0; } }\n"
+            . "if (!function_exists('str_ends_with')) { function str_ends_with(\$h, \$n) { return \$n === '' || substr((string)\$h, -strlen((string)\$n)) === (string)\$n; } }\n"
+            . "if (!function_exists('array_is_list')) { function array_is_list(array \$a) { if (\$a === []) return true; return array_keys(\$a) === range(0, count(\$a) - 1); } }\n";
 
-                // Place les équivalents PHP 7.4 APRÈS declare(strict_types=1);
-                $polyfill = "\nif (!function_exists(\"str_contains\")) { function str_contains(\$h, \$n) { return \$n === \"\" || strpos((string)\$h, (string)\$n) !== false; } }\n"
-                  . "if (!function_exists(\"str_starts_with\")) { function str_starts_with(\$h, \$n) { return \$n === \"\" || strncmp((string)\$h, (string)\$n, strlen((string)\$n)) === 0; } }\n"
-                  . "if (!function_exists(\"str_ends_with\")) { function str_ends_with(\$h, \$n) { return \$n === \"\" || substr((string)\$h, -strlen((string)\$n)) === (string)\$n; } }\n";
+          $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator('dist/api'));
+          foreach ($it as $file) {
+            if ($file->getExtension() !== 'php') continue;
+            $path = $file->getPathname();
+            $code = file_get_contents($path);
 
-                if (preg_match("/declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;/", $code)) {
-                  $code = preg_replace("/(declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;)/", "$1" . $polyfill, $code, 1);
-                } else {
-                  $code = preg_replace("/^<\?php\b/", "<?php" . $polyfill, $code, 1);
-                }
+            // 1. Retire mixed / ?mixed (paramètres, retours, propriétés)
+            $code = preg_replace('/\??\bmixed\s+(?=\$)/i', '', $code);
+            $code = preg_replace('/:\s*\??\bmixed\b/i', '', $code);
 
-                file_put_contents($path, $code);
+            // 2. Retire les types d'union PHP 8 (ex: string|null, array|int|null)
+            $code = preg_replace('/\b' . $union . '(?:\|' . $union . ')+\s+(?=\$)/i', '', $code);
+            $code = preg_replace('/:\s*' . $union . '(?:\|' . $union . ')+/i', '', $code);
+
+            // 3. Retire les types de retour ajoutés en PHP 8 (static, never, false, true)
+            $code = preg_replace('/:\s*\??(?:static|never|false|true)\b(?=\s*\{)/i', '', $code);
+
+            // 4. Retire les virgules finales dans les déclarations de fonctions (PHP 8.0)
+            $code = preg_replace('/,\s*\)\s*(?=[:\{])/', ')', $code);
+
+            // 5. Injecte les polyfills PHP 7.4 APRÈS declare(strict_types=1);
+            if (strpos($code, '// Compatibilité PHP 7.4') === false) {
+              if (preg_match('/declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;/', $code)) {
+                $code = preg_replace('/(declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;)/', '$1' . $polyfill, $code, 1);
+              } else {
+                $code = preg_replace('/^<\?php\b/', '<?php' . $polyfill, $code, 1);
               }
-            '
+            }
+
+            file_put_contents($path, $code);
+
+            // 6. Alerte dans les logs GitHub Actions si une syntaxe PHP 8 complexe subsiste
+            $checks = [
+              '/\bmatch\s*\(/' => 'expression match()',
+              '/\?->/' => 'opérateur nullsafe ?->',
+              '/function\s+__construct\s*\([^)]*\b(?:public|protected|private)\s+/' => 'promotion de propriété dans __construct',
+            ];
+            foreach ($checks as $pattern => $label) {
+              if (preg_match($pattern, $code)) {
+                fwrite(STDOUT, "::warning file={$path}::Syntaxe PHP 8 détectée ({$label}) - vérifier si php -l échoue.\n");
+              }
+            }
+          }
+          EOF
+
+            echo "=== Vérification syntaxique avec PHP 7.4 ==="
+            find dist/api -name "*.php" -exec php -l {} \;
+            grep -n "function sendJson" dist/api/index.php || true
           fi
+
+      - name: Vérifier les fichiers essentiels du build
+        run: |
+          test -f dist/index.html
+          echo "Contenu de dist/ :"
+          ls -la dist/
 
       - name: Publier le dossier dist sur la branche plesk-deploy
         uses: peaceiris/actions-gh-pages@v4
