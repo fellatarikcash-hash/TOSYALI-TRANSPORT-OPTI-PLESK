@@ -557,19 +557,27 @@ try {
         if ($x < 0 || $y < 0 || $x >= $maxCoord || $y >= $maxCoord) {
             sendError('Coordonnées de tuile hors limites.', 400);
         }
-        $urls = match ($provider) {
-            'osm', 'voyager' => [
-                "https://tile.openstreetmap.org/$z/$x/$y.png",
-                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$z/$y/$x",
-            ],
-            'esri_street' => [
-                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$z/$y/$x",
-                "https://tile.openstreetmap.org/$z/$x/$y.png",
-            ],
-            'satellite' => [
-                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x",
-            ],
-        };
+        switch ($provider) {
+            case 'osm':
+            case 'voyager':
+                $urls = [
+                    "https://tile.openstreetmap.org/$z/$x/$y.png",
+                    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$z/$y/$x",
+                ];
+                break;
+            case 'esri_street':
+                $urls = [
+                    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$z/$y/$x",
+                    "https://tile.openstreetmap.org/$z/$x/$y.png",
+                ];
+                break;
+            case 'satellite':
+            default:
+                $urls = [
+                    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/$z/$y/$x",
+                ];
+                break;
+        }
         $ctx = stream_context_create([
             'http' => [
                 'method'  => 'GET',
