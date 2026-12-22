@@ -1,14 +1,8 @@
 <?php
 declare(strict_types=1);
-// Compatibilité PHP 7.4
-if (!function_exists('str_contains')) { function str_contains($h, $n) { return $n === '' || strpos((string)$h, (string)$n) !== false; } }
-if (!function_exists('str_starts_with')) { function str_starts_with($h, $n) { return $n === '' || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0; } }
-if (!function_exists('str_ends_with')) { function str_ends_with($h, $n) { return $n === '' || substr((string)$h, -strlen((string)$n)) === (string)$n; } }
-if (!function_exists('array_is_list')) { function array_is_list(array $a) { if ($a === []) return true; return array_keys($a) === range(0, count($a) - 1); } }
-
 
 /**
- * API Backend Native PHP 8.2+ — TransportOptim (Tosyali Algérie)
+ * API Backend Native PHP 7.4+ / 8.x — TransportOptim (Tosyali Algérie)
  * Base MySQL / MariaDB sur Plesk (PDO + requêtes préparées + utf8mb4)
  *
  * Couvre les 20 tables de database/structure_mysql.sql :
@@ -20,28 +14,100 @@ if (!function_exists('array_is_list')) { function array_is_list(array $a) { if (
  * non_ramasses, lignes.
  */
 
+// Compatibilité PHP 7.4
+if (!function_exists('str_contains')) {
+    function str_contains($h, $n) {
+        return $n === '' || strpos((string)$h, (string)$n) !== false;
+    }
+}
+if (!function_exists('str_starts_with')) {
+    function str_starts_with($h, $n) {
+        return $n === '' || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0;
+    }
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with($h, $n) {
+        return $n === '' || substr((string)$h, -strlen((string)$n)) === (string)$n;
+    }
+}
+if (!function_exists('array_is_list')) {
+    function array_is_list(array $a) {
+        if ($a === []) {
+            return true;
+        }
+        return array_keys($a) === range(0, count($a) - 1);
+    }
+}
+
 require_once __DIR__ . '/config.php';
 
 // -----------------------------------------------------------------------------
-// 1. EN-TÊTES DE SÉCURITÉ & CORS STRICT (same-origin par défaut)
+// 1. EN-TÊTES DE SÉCURITÉ & CORS STRICT (same-origin + liste blanche autorisée)
 // -----------------------------------------------------------------------------
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 header('Cache-Control: no-store, no-cache, must-revalidate');
+header('Vary: Origin');
 
-$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-$host = $_SERVER['HTTP_HOST'] ?? '';
-if ($origin !== '' && $host !== '') {
+$origin = rtrim(trim((string)($_SERVER['HTTP_ORIGIN'] ?? '')), '/');
+$host = (string)($_SERVER['HTTP_HOST'] ?? '');
+$corsAllowed = false;
+
+if ($origin !== '' && !preg_match('/[\r\n]/', $origin)) {
+    $originScheme = strtolower((string)(parse_url($origin, PHP_URL_SCHEME) ?? ''));
     $originHost = parse_url($origin, PHP_URL_HOST);
-    $requestHost = explode(':', $host)[0];
-    if ($originHost !== null && strcasecmp($originHost, $requestHost) === 0) {
-        header('Access-Control-Allow-Origin: ' . $origin);
-        header('Vary: Origin');
-        header('Access-Control-Allow-Credentials: true');
-        header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+
+    if ($originHost !== null && ($originScheme === 'http' || $originScheme === 'https')) {
+        // 1) Same-origin
+        if ($host !== '') {
+            $requestHost = explode(':', $host)[0];
+            if (strcasecmp($originHost, $requestHost) === 0) {
+                $corsAllowed = true;
+            }
+        }
+
+        // 2) Origines explicitement autorisées (AI Studio, aperçus Cloud Run, dev local)
+        if (!$corsAllowed) {
+            $allowedOrigins = [
+                'https://remix-transportoptim-tosyali-alg-rie-2236.ai.studio',
+                'https://ais-dev-jnnzt3ig3qi532sqc4nqh4-906727104427.europe-west2.run.app',
+                'https://ais-pre-jnnzt3ig3qi532sqc4nqh4-906727104427.europe-west2.run.app',
+                'https://transport.opti.geocimetiere.org',
+                'http://localhost:3000',
+                'http://127.0.0.1:3000',
+            ];
+            $envOrigins = trim((string)(getenv('ALLOWED_CORS_ORIGINS') ?: ''));
+            if ($envOrigins !== '') {
+                foreach (explode(',', $envOrigins) as $extraOrigin) {
+                    $extraOrigin = rtrim(trim($extraOrigin), '/');
+                    if ($extraOrigin !== '') {
+                        $allowedOrigins[] = $extraOrigin;
+                    }
+                }
+            }
+
+            foreach ($allowedOrigins as $candidate) {
+                if (strcasecmp($origin, $candidate) === 0) {
+                    $corsAllowed = true;
+                    break;
+                }
+            }
+        }
+
+        // 3) Sous-domaines HTTPS *.ai.studio strictement ancrés
+        if (!$corsAllowed && preg_match('/^https:\/\/[a-z0-9-]+\.ai\.studio$/i', $origin) === 1) {
+            $corsAllowed = true;
+        }
     }
+}
+
+if ($corsAllowed) {
+    header('Access-Control-Allow-Origin: ' . $origin);
+    header('Access-Control-Allow-Credentials: true');
+    header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+    header('Access-Control-Max-Age: 86400');
 }
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
@@ -919,12 +985,13 @@ try {
                 'steps'     => $steps,
             ]);
         } catch (Throwable $e) {
+            error_log('[TransportOptim API DB Test] ' . $e->getMessage());
             sendJson([
                 'ok'        => false,
                 'success'   => false,
                 'latencyMs' => (int)round((microtime(true) - $t0) * 1000),
                 'steps'     => $steps,
-                'error'     => $e->getMessage(),
+                'error'     => 'Échec du test de lecture/écriture MySQL. Consultez les journaux du serveur.',
             ], 500);
         }
     }
@@ -1105,8 +1172,11 @@ try {
             $pdo->commit();
             sendJson(['ok' => true, 'inserted' => $inserted, 'updated' => $updated]);
         } catch (Throwable $e) {
-            $pdo->rollBack();
-            sendError($e->getMessage(), 500);
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[TransportOptim API employes/batch] ' . $e->getMessage());
+            sendError('Erreur lors de l’enregistrement groupé des employés.', 500);
         }
     }
 
@@ -1364,8 +1434,11 @@ try {
             $pdo->commit();
             sendJson(['ok' => true, 'inserted' => $inserted, 'updated' => $updated]);
         } catch (Throwable $e) {
-            $pdo->rollBack();
-            sendError($e->getMessage(), 500);
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[TransportOptim API points-ramassage/batch] ' . $e->getMessage());
+            sendError('Erreur lors de l’enregistrement groupé des points de ramassage.', 500);
         }
     }
 
@@ -1486,8 +1559,11 @@ try {
             $pdo->commit();
             sendJson(['ok' => true, 'count' => count($keepIds)]);
         } catch (Throwable $e) {
-            $pdo->rollBack();
-            sendError($e->getMessage(), 500);
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[TransportOptim API vehicules/sync] ' . $e->getMessage());
+            sendError('Erreur lors de la synchronisation des véhicules.', 500);
         }
     }
 
@@ -1508,20 +1584,44 @@ try {
             sendError('E-mail requis.', 400);
         }
         $pwdHash = hashIfProvided($b['password'] ?? $b['mot_de_passe_hash'] ?? null);
-        $st = $pdo->prepare(
-            'INSERT INTO `utilisateurs` (`nom`, `email`, `telephone`, `role`, `service`, `statut`, `mot_de_passe_hash`, `created_at`)
-             VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
-        );
-        $st->execute([
-            (string)($b['nom'] ?? $email),
-            $email,
-            $b['telephone'] ?? null,
-            (string)($b['role'] ?? 'lecteur'),
-            (string)($b['service'] ?? 'Exploitation'),
-            (string)($b['statut'] ?? 'actif'),
-            $pwdHash,
-        ]);
-        $newId = (int)$pdo->lastInsertId();
+
+        $existing = $pdo->prepare('SELECT `id` FROM `utilisateurs` WHERE LOWER(`email`) = ? LIMIT 1');
+        $existing->execute([$email]);
+        $existingId = $existing->fetchColumn();
+
+        if ($existingId) {
+            $sets = ['`nom` = ?', '`telephone` = ?', '`role` = ?', '`service` = ?', '`statut` = ?'];
+            $params = [
+                (string)($b['nom'] ?? $email),
+                $b['telephone'] ?? null,
+                (string)($b['role'] ?? 'lecteur'),
+                (string)($b['service'] ?? 'Exploitation'),
+                (string)($b['statut'] ?? 'actif'),
+            ];
+            if ($pwdHash !== null && $pwdHash !== '') {
+                $sets[] = '`mot_de_passe_hash` = ?';
+                $params[] = $pwdHash;
+            }
+            $params[] = (int)$existingId;
+            $pdo->prepare('UPDATE `utilisateurs` SET ' . implode(', ', $sets) . ' WHERE `id` = ?')->execute($params);
+            $newId = (int)$existingId;
+        } else {
+            $st = $pdo->prepare(
+                'INSERT INTO `utilisateurs` (`nom`, `email`, `telephone`, `role`, `service`, `statut`, `mot_de_passe_hash`, `created_at`)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+            );
+            $st->execute([
+                (string)($b['nom'] ?? $email),
+                $email,
+                $b['telephone'] ?? null,
+                (string)($b['role'] ?? 'lecteur'),
+                (string)($b['service'] ?? 'Exploitation'),
+                (string)($b['statut'] ?? 'actif'),
+                $pwdHash,
+            ]);
+            $newId = (int)$pdo->lastInsertId();
+        }
+
         $fetch = $pdo->prepare('SELECT * FROM `utilisateurs` WHERE `id` = ?');
         $fetch->execute([$newId]);
         sendJson(['ok' => true, 'data' => sanitizeUserRow($fetch->fetch() ?: ['id' => $newId, 'email' => $email, 'nom' => $b['nom'] ?? $email, 'role' => $b['role'] ?? 'lecteur'])], 201);
@@ -1710,8 +1810,11 @@ try {
                 'lignesSaved'        => count($lignes),
             ]);
         } catch (Throwable $e) {
-            $pdo->rollBack();
-            sendError($e->getMessage(), 500);
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[TransportOptim API scenarios/save] ' . $e->getMessage());
+            sendError('Erreur lors de la sauvegarde du scénario.', 500);
         }
     }
 
@@ -1751,8 +1854,11 @@ try {
             $pdo->commit();
             sendJson(['ok' => true, 'count' => count($items)]);
         } catch (Throwable $e) {
-            $pdo->rollBack();
-            sendError($e->getMessage(), 500);
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('[TransportOptim API lignes/sync] ' . $e->getMessage());
+            sendError('Erreur lors de la synchronisation des lignes.', 500);
         }
     }
 
@@ -2236,8 +2342,11 @@ try {
                     $pdo->commit();
                     sendJson(['ok' => true, 'count' => count($rows)]);
                 } catch (Throwable $e) {
-                    $pdo->rollBack();
-                    sendError($e->getMessage(), 500);
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    error_log('[TransportOptim API plannings-reels/lignes] ' . $e->getMessage());
+                    sendError('Erreur lors de l’enregistrement des lignes de planning réel.', 500);
                 }
             }
         }
@@ -2271,8 +2380,11 @@ try {
                     $pdo->commit();
                     sendJson(['ok' => true, 'count' => count($rejects)]);
                 } catch (Throwable $e) {
-                    $pdo->rollBack();
-                    sendError($e->getMessage(), 500);
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    error_log('[TransportOptim API plannings-reels/rejets] ' . $e->getMessage());
+                    sendError('Erreur lors de l’enregistrement des rejets d’import.', 500);
                 }
             }
         }
@@ -2348,7 +2460,16 @@ try {
     sendError("Route API introuvable : $method $route", 404);
 } catch (PDOException $e) {
     error_log('[TransportOptim API PDO] ' . $e->getMessage());
-    sendError('Erreur de base de données MySQL. Vérifiez la configuration api/config.php sur Plesk.', 500);
+    $driverCode = (int)($e->errorInfo[1] ?? 0);
+    $code = (int)$e->getCode();
+    $msg = $e->getMessage();
+    if ($driverCode === 1062 || $code === 1062 || strpos($msg, 'Duplicate entry') !== false) {
+        sendError('Un utilisateur ou enregistrement avec cet identifiant ou cet e-mail existe déjà.', 409);
+    } elseif ($driverCode === 1045 || $code === 1045 || strpos($msg, 'Access denied') !== false) {
+        sendError('Erreur de connexion MySQL : vérifiez la configuration serveur.', 500);
+    } else {
+        sendError('Erreur base de données MySQL. Consultez les journaux du serveur.', 500);
+    }
 } catch (Throwable $e) {
     error_log('[TransportOptim API] ' . $e->getMessage());
     sendError('Erreur interne du serveur API PHP.', 500);

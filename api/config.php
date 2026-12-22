@@ -9,16 +9,31 @@ if (!function_exists('array_is_list')) { function array_is_list(array $a) { if (
 
 /**
  * Configuration MySQL Plesk — TransportOptim (Tosyali Algérie)
- * PHP 8.2+ / PDO / utf8mb4
+ * PHP 7.4+ / 8.x / PDO / utf8mb4
  *
- * Remplissez uniquement les 4 paramètres ci-dessous sur votre serveur Plesk
- * (ou définissez les variables d'environnement correspondantes).
+ * Priorité de chargement des identifiants (jamais versionnés dans Git) :
+ * 1) Fichier local api/config.local.php (ignoré par Git, protégé par .htaccess)
+ * 2) Variables d'environnement Plesk (DB_HOST, DB_NAME, DB_USER, DB_PASS)
+ * 3) Valeurs de remplacement par défaut
  */
 
-define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
-define('DB_NAME', getenv('DB_NAME') ?: 'TransportOptim');
-define('DB_USER', getenv('DB_USER') ?: 'TransportOptim1998');
-define('DB_PASS', getenv('DB_PASS') ?: 'Z2phDii!U4uod&v7');
+$localConfig = __DIR__ . '/config.local.php';
+if (is_file($localConfig)) {
+    require_once $localConfig;
+}
+
+if (!defined('DB_HOST')) {
+    define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
+}
+if (!defined('DB_NAME')) {
+    define('DB_NAME', getenv('DB_NAME') ?: 'REMPLACER_PAR_NOM_BASE');
+}
+if (!defined('DB_USER')) {
+    define('DB_USER', getenv('DB_USER') ?: 'REMPLACER_PAR_UTILISATEUR');
+}
+if (!defined('DB_PASS')) {
+    define('DB_PASS', getenv('DB_PASS') ?: 'REMPLACER_PAR_MOT_DE_PASSE');
+}
 
 /**
  * Connexion PDO partagée (utf8mb4, requêtes préparées natives).

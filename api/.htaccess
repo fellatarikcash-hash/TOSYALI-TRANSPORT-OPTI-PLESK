@@ -3,6 +3,10 @@
     Require all denied
 </Files>
 
+<Files "config.local.php">
+    Require all denied
+</Files>
+
 <Files ".token_secret">
     Require all denied
 </Files>
@@ -21,7 +25,7 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^storage/ - [F,L]
-    RewriteRule ^config\.php$ - [F,L]
+    RewriteRule ^config(\.local)?\.php$ - [F,L]
     RewriteRule ^index\.php$ - [L]
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
