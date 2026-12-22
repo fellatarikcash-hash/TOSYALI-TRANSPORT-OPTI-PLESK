@@ -18,11 +18,12 @@ jobs:
       - name: Installer Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Installer et compiler
         run: |
           npm install --legacy-peer-deps
+          npm install react-is --no-save --legacy-peer-deps
           npm run build
 
       - name: Copier l'API PHP si présente
