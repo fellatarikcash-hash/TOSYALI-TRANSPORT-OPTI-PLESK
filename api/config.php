@@ -26,13 +26,13 @@ if (!defined('DB_HOST')) {
     define('DB_HOST', getenv('DB_HOST') ?: 'localhost');
 }
 if (!defined('DB_NAME')) {
-    define('DB_NAME', getenv('DB_NAME') ?: 'REMPLACER_PAR_NOM_BASE');
+    define('DB_NAME', getenv('DB_NAME') ?: 'TransportOptim');
 }
 if (!defined('DB_USER')) {
-    define('DB_USER', getenv('DB_USER') ?: 'REMPLACER_PAR_UTILISATEUR');
+    define('DB_USER', getenv('DB_USER') ?: 'TransportOptim1998');
 }
 if (!defined('DB_PASS')) {
-    define('DB_PASS', getenv('DB_PASS') ?: 'REMPLACER_PAR_MOT_DE_PASSE');
+    define('DB_PASS', getenv('DB_PASS') ?: 'Z2phDii!U4uod&v7');
 }
 
 /**
