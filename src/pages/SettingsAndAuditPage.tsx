@@ -170,7 +170,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
 
     if (!res.success && !res.tableMissing) {
       setRetentionSaveFeedback(
-        res.error || tr('Erreur lors de l’enregistrement Supabase.', 'Supabase save error.')
+        res.error || tr('Erreur lors de l’enregistrement MySQL Plesk.', 'Plesk MySQL save error.')
       );
       setIsSavingRetention(false);
       return;
@@ -336,7 +336,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       setSchemaAudit(report);
       onLogAudit(
         'AUDIT_SCHEMA_SQL',
-        'Supabase',
+        'MySQL Plesk',
         `Audit SQL : ${report.existingTables}/${report.totalExpectedTables} tables créées, ${report.fullyAlignedTables}/${report.totalExpectedTables} 100 % conformes (${report.latencyMs}ms).`
       );
     } finally {
@@ -369,7 +369,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       setDiagnosticResult(res);
       onLogAudit(
         'DIAGNOSTIC_SYSTEME_CRUD',
-        'Supabase',
+        'MySQL Plesk',
         res.success
           ? `Diagnostic CRUD réussi en ${res.latencyMs}ms (Connexion, INSERT, SELECT, DELETE OK).`
           : `Diagnostic CRUD échoué à l'étape [${res.step}]: ${res.errorMessage}`
@@ -394,9 +394,9 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       const res = await testSupabaseConnection();
       setSupabaseStatus(res);
       if (res.connected) {
-        onLogAudit('TEST_SUPABASE', 'Supabase', `Connexion établie (${res.latencyMs}ms, ${res.employesCount} employés en base)`);
+        onLogAudit('TEST_MYSQL_PLESK', 'MySQL Plesk', `Connexion établie (${res.latencyMs}ms, ${res.employesCount} employés en base)`);
       } else {
-        onLogAudit('TEST_SUPABASE_ECHEC', 'Supabase', `Échec connexion: ${res.errorMessage}`);
+        onLogAudit('TEST_MYSQL_PLESK_ECHEC', 'MySQL Plesk', `Échec connexion: ${res.errorMessage}`);
       }
       return res.connected;
     } catch (e: any) {
@@ -431,9 +431,9 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       } else {
         setSyncFeedback({
           type: 'success',
-          message: `${res.count} employés enregistrés avec succès dans la table "public.employes" de Supabase !`,
+          message: `${res.count} employés enregistrés avec succès dans la table "employes" de MySQL Plesk !`,
         });
-        onLogAudit('SYNC_SUPABASE_EMPLOYES', 'Supabase', `${res.count} employés exportés vers Supabase`);
+        onLogAudit('SYNC_MYSQL_EMPLOYES', 'MySQL Plesk', `${res.count} employés exportés vers MySQL Plesk`);
         await handleRunSupabaseTest();
       }
     } catch (err: any) {
@@ -451,7 +451,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       if (fetched.length === 0) {
         setSyncFeedback({
           type: 'info',
-          message: 'La table "employes" sur Supabase est vide ou inaccessible. Aucun collaborateur importé.',
+          message: 'La table "employes" sur MySQL Plesk est vide ou inaccessible. Aucun collaborateur importé.',
         });
       } else {
         if (onSaveEmployees) {
@@ -459,9 +459,9 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
         }
         setSyncFeedback({
           type: 'success',
-          message: `${fetched.length} collaborateurs importés depuis Supabase avec succès et synchronisés localement !`,
+          message: `${fetched.length} collaborateurs importés depuis MySQL Plesk avec succès et synchronisés localement !`,
         });
-        onLogAudit('IMPORT_SUPABASE_EMPLOYES', 'Supabase', `${fetched.length} employés importés depuis Supabase`);
+        onLogAudit('IMPORT_MYSQL_EMPLOYES', 'MySQL Plesk', `${fetched.length} employés importés depuis MySQL Plesk`);
         await handleRunSupabaseTest();
       }
     } catch (err: any) {
@@ -485,9 +485,9 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       } else {
         setSyncFeedback({
           type: 'success',
-          message: `${res.count} points de ramassage synchronisés dans la table "public.points_ramassage" !`,
+          message: `${res.count} points de ramassage synchronisés dans la table "points_ramassage" (MySQL Plesk) !`,
         });
-        onLogAudit('SYNC_SUPABASE_REPERES', 'Supabase', `${res.count} repères synchronisés`);
+        onLogAudit('SYNC_MYSQL_REPERES', 'MySQL Plesk', `${res.count} repères synchronisés`);
         await handleRunSupabaseTest();
       }
     } catch (err: any) {
@@ -511,9 +511,9 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       } else {
         setSyncFeedback({
           type: 'success',
-          message: `${res.count} lignes de bus enregistrées dans la table "public.lignes" !`,
+          message: `${res.count} lignes de bus enregistrées dans la table "lignes" (MySQL Plesk) !`,
         });
-        onLogAudit('SYNC_SUPABASE_LIGNES', 'Supabase', `${res.count} lignes synchronisées`);
+        onLogAudit('SYNC_MYSQL_LIGNES', 'MySQL Plesk', `${res.count} lignes synchronisées`);
         await handleRunSupabaseTest();
       }
     } catch (err: any) {
@@ -538,9 +538,9 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       } else {
         setSyncFeedback({
           type: 'success',
-          message: `${res.count} véhicules synchronisés dans la table "public.vehicules" !`,
+          message: `${res.count} véhicules synchronisés dans la table "vehicules" (MySQL Plesk) !`,
         });
-        onLogAudit('SYNC_SUPABASE_VEHICULES', 'Supabase', `${res.count} véhicules synchronisés`);
+        onLogAudit('SYNC_MYSQL_VEHICULES', 'MySQL Plesk', `${res.count} véhicules synchronisés`);
         await Promise.all([handleRunSupabaseTest(), handleRunSchemaAudit()]);
       }
     } catch (err: any) {
@@ -711,8 +711,8 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
         type: 'success',
         message:
           pwdTrimmed && !passwordSavedRemote
-            ? `Utilisateur ${userToSave.nom} enregistré. Mot de passe activé localement (exécutez auth_migration.sql sur Supabase pour la synchro multi-postes).`
-            : `Utilisateur ${userToSave.nom} (${userToSave.role}) enregistré dans Supabase.`,
+            ? `Utilisateur ${userToSave.nom} enregistré. Mot de passe activé localement (vérifiez la colonne mot_de_passe_hash dans MySQL Plesk pour la synchro multi-postes).`
+            : `Utilisateur ${userToSave.nom} (${userToSave.role}) enregistré dans MySQL Plesk.`,
       });
     } catch (err: any) {
       setUserModalError(`Erreur inattendue : ${err.message}`);
@@ -742,7 +742,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
     try {
       const res = await deleteUserInSupabase(deleteUserModal.email);
       if (!res.success) {
-        setDeleteUserError(`Échec de la suppression dans Supabase : ${res.error || 'Erreur réseau'}`);
+        setDeleteUserError(`Échec de la suppression dans MySQL Plesk : ${res.error || 'Erreur réseau'}`);
         setIsDeletingUser(false);
         return;
       }
@@ -753,8 +753,8 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       if (onSaveUsers) {
         onSaveUsers(updated);
       }
-      onLogAudit('SUPPRESSION_UTILISATEUR', deleteUserModal.email, `Suppression définitive du compte de ${deleteUserModal.nom} dans Supabase`);
-      setSyncFeedback({ type: 'success', message: `Compte ${deleteUserModal.email} supprimé avec succès de Supabase.` });
+      onLogAudit('SUPPRESSION_UTILISATEUR', deleteUserModal.email, `Suppression définitive du compte de ${deleteUserModal.nom} dans MySQL Plesk`);
+      setSyncFeedback({ type: 'success', message: `Compte ${deleteUserModal.email} supprimé avec succès de MySQL Plesk.` });
       setDeleteUserModal(null);
     } catch (err: any) {
       setDeleteUserError(`Erreur inattendue : ${err.message}`);
@@ -771,14 +771,14 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
     try {
       const res = await updateUserInSupabase(updatedUser);
       if (!res.success) {
-        setSyncFeedback({ type: 'error', message: `Erreur Supabase lors du changement de rôle : ${res.error}` });
+        setSyncFeedback({ type: 'error', message: `Erreur MySQL Plesk lors du changement de rôle : ${res.error}` });
         return;
       }
       const updated = usersList.map((u) => (u.id === userId ? updatedUser : u));
       setUsersList(updated);
       StorageService.saveUsers(updated);
       if (onSaveUsers) onSaveUsers(updated);
-      onLogAudit('MODIFICATION_ROLE_UTILISATEUR', userId, `Bascule du rôle vers ${newRole} enregistrée dans Supabase`);
+      onLogAudit('MODIFICATION_ROLE_UTILISATEUR', userId, `Bascule du rôle vers ${newRole} enregistrée dans MySQL Plesk`);
       setSyncFeedback({ type: 'success', message: `Rôle de ${updatedUser.nom} mis à jour vers "${newRole}".` });
     } catch (err: any) {
       setSyncFeedback({ type: 'error', message: `Erreur : ${err.message}` });
@@ -786,7 +786,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
   };
 
   const localPasswordHashes = StorageService.getLocalPasswordHashes();
-  const authMigrationSql = `ALTER TABLE public.utilisateurs\n  ADD COLUMN IF NOT EXISTS mot_de_passe_hash TEXT,\n  ADD COLUMN IF NOT EXISTS dernier_acces TIMESTAMPTZ;`;
+  const authMigrationSql = `ALTER TABLE utilisateurs\n  ADD COLUMN mot_de_passe_hash TEXT NULL,\n  ADD COLUMN dernier_acces DATETIME NULL;`;
 
   const handleCopyAuthSql = () => {
     navigator.clipboard.writeText(authMigrationSql);
@@ -818,8 +818,8 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
           </h1>
           <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
             {tr(
-              "La gestion des comptes utilisateurs, des mots de passe, de la base Supabase et du journal d'audit nécessite un profil Administrateur.",
-              'Managing user accounts, passwords, Supabase synchronization, and audit logs requires an Administrator profile.'
+              "La gestion des comptes utilisateurs, des mots de passe, de la base MySQL Plesk et du journal d'audit nécessite un profil Administrateur.",
+              'Managing user accounts, passwords, Plesk MySQL synchronization, and audit logs requires an Administrator profile.'
             )}
           </p>
         </div>
@@ -866,7 +866,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
             }`}
           >
             <Database className="w-3.5 h-3.5 text-emerald-600" />
-            <span>{tr('Base Supabase', 'Supabase DB')}</span>
+            <span>{tr('Base MySQL Plesk', 'Plesk MySQL DB')}</span>
             {supabaseStatus?.connected && (
               <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
             )}
@@ -1008,8 +1008,8 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
                   {tr(
-                    'Contrôle global : création/modification/suppression des utilisateurs, base Supabase, gestion des employés & arrêts, audit logs et conformité.',
-                    'Full control: create/update/delete users, Supabase database sync, employees & stops management, audit logs and compliance.'
+                    'Contrôle global : création/modification/suppression des utilisateurs, base MySQL Plesk, gestion des employés & arrêts, audit logs et conformité.',
+                    'Full control: create/update/delete users, Plesk MySQL database sync, employees & stops management, audit logs and compliance.'
                   )}
                 </p>
                 <div className="text-[10px] text-rose-700 font-semibold pt-1">
@@ -1103,12 +1103,12 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                 <div className="space-y-0.5">
                   <div className="font-semibold flex items-center gap-1.5">
                     <Key className="w-3.5 h-3.5 text-amber-700" />
-                    <span>{tr('Synchronisation multi-postes des mots de passe sur Supabase', 'Cross-device password sync on Supabase')}</span>
+                    <span>{tr('Synchronisation multi-postes des mots de passe sur MySQL Plesk', 'Cross-device password sync on Plesk MySQL')}</span>
                   </div>
                   <p className="text-[11px] text-amber-800">
                     {tr(
-                      'La colonne mot_de_passe_hash n’existe pas encore sur public.utilisateurs. Les mots de passe définis ici fonctionnent immédiatement sur ce poste ; exécutez src/db/auth_migration.sql dans Supabase pour les partager entre tous les postes.',
-                      'The mot_de_passe_hash column does not exist yet on public.utilisateurs. Passwords set here work immediately on this workstation; run src/db/auth_migration.sql in Supabase to sync across all workstations.'
+                      'La colonne mot_de_passe_hash n’existe pas encore sur la table utilisateurs. Les mots de passe définis ici fonctionnent immédiatement sur ce poste ; mettez à jour la table dans phpMyAdmin (Plesk) pour les partager entre tous les postes.',
+                      'The mot_de_passe_hash column does not exist yet on utilisateurs. Passwords set here work immediately on this workstation; update the table in phpMyAdmin (Plesk) to sync across all workstations.'
                     )}
                   </p>
                 </div>
@@ -1288,7 +1288,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-bold text-slate-900">
-                      Base de Données Supabase (PostgreSQL / PostgREST)
+                      Base de Données MySQL Plesk (API PHP / PDO)
                     </h3>
                     {isTestingSupabase || !supabaseStatus ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
@@ -1332,7 +1332,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                 <span className="font-mono text-slate-900 font-semibold truncate block mt-0.5" title={API_ENDPOINT_LABEL}>
                   {API_ENDPOINT_LABEL}
                 </span>
-                <span className="text-[10px] text-slate-400 mt-0.5 block">PHP 8.2+ · PDO MySQL (utf8mb4)</span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">PHP 7.4+ / 8.x · PDO MySQL (utf8mb4)</span>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
@@ -1366,7 +1366,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
               <div className="p-3.5 rounded-lg text-xs flex items-start gap-2.5 border bg-rose-50 border-rose-200 text-rose-800">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold block">Connexion Supabase indisponible</span>
+                  <span className="font-semibold block">Connexion MySQL Plesk indisponible</span>
                   <span className="block mt-0.5">{supabaseStatus.errorMessage}</span>
                 </div>
               </div>
@@ -1413,8 +1413,8 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {tr(
-                    'Exécute en un clic un cycle complet de test en direct (Connexion ➔ INSERT ➔ SELECT ➔ DELETE) sur Supabase.',
-                    'Executes in one click a complete live test cycle (Connection ➔ INSERT ➔ SELECT ➔ DELETE) on Supabase.'
+                    'Exécute en un clic un cycle complet de test en direct (Connexion ➔ INSERT ➔ SELECT ➔ DELETE) sur MySQL Plesk.',
+                    'Executes in one click a complete live test cycle (Connection ➔ INSERT ➔ SELECT ➔ DELETE) on Plesk MySQL.'
                   )}
                 </p>
               </div>
@@ -1507,7 +1507,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-slate-900">public.employes</span>
+                    <span className="font-mono text-xs font-bold text-slate-900">employes</span>
                   </div>
                   <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-800 rounded">
                     Actif
@@ -1536,7 +1536,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                     onClick={handlePullEmployeesFromSupabase}
                     disabled={isSyncing}
                     className="flex-1 py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded text-xs font-medium flex items-center justify-center gap-1 disabled:opacity-50"
-                    title="Importer les collaborateurs de Supabase vers l'application locale"
+                    title="Importer les collaborateurs de MySQL Plesk vers l'application locale"
                   >
                     <ArrowDownToLine className="w-3.5 h-3.5" />
                     <span>Importer</span>
@@ -1548,7 +1548,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-slate-900">public.points_ramassage</span>
+                    <span className="font-mono text-xs font-bold text-slate-900">points_ramassage</span>
                   </div>
                   <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-800 rounded">
                     Actif
@@ -1579,7 +1579,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-slate-900">public.lignes</span>
+                    <span className="font-mono text-xs font-bold text-slate-900">lignes</span>
                   </div>
                   <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-800 rounded">
                     Actif
@@ -1674,7 +1674,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                     <span>Initialisation manuelle (Jeu de démonstration — Tables vides uniquement)</span>
                   </h4>
                   <p className="text-slate-500 mt-0.5">
-                    Aucun jeu de démonstration n'est jamais injecté au démarrage. Cette action Administrateur est autorisée uniquement si les tables Supabase <code className="font-mono">employes</code> et <code className="font-mono">points_ramassage</code> sont totalement vides.
+                    Aucun jeu de démonstration n'est jamais injecté au démarrage. Cette action Administrateur est autorisée uniquement si les tables MySQL Plesk <code className="font-mono">employes</code> et <code className="font-mono">points_ramassage</code> sont totalement vides.
                   </p>
                 </div>
                 {!confirmAdminSeed ? (
@@ -1718,7 +1718,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
               <div>
                 <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                   <Database className="w-4 h-4 text-blue-600" />
-                  <span>Vérification de conformité des tables SQL (Application ↔ Supabase)</span>
+                  <span>Vérification de conformité des tables SQL (Application ↔ MySQL Plesk)</span>
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Contrôle en direct l&apos;existence, le nombre de lignes et les colonnes exactes des 14 tables requises par tous les modules de l&apos;application.
@@ -1854,7 +1854,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                   <span>Script SQL Complet &amp; Unifié (src/db/schema_complet_migration.sql)</span>
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Script 100 % idempotent à exécuter en une fois dans le SQL Editor de Supabase : enrichit <code className="font-mono">employes</code>, <code className="font-mono">points_ramassage</code> et <code className="font-mono">lignes</code>, crée les 10 tables manquantes (<code className="font-mono">vehicules</code>, <code className="font-mono">scenarios_optimisation</code>, <code className="font-mono">lignes_optimisees</code>, <code className="font-mono">non_ramasses</code>, <code className="font-mono">projections_mensuelles</code>, <code className="font-mono">planning_absences</code>, <code className="font-mono">propositions_position</code>, <code className="font-mono">audit_log</code>, <code className="font-mono">parametres_application</code>, <code className="font-mono">centres_administratifs</code>) et active les politiques RLS sans modifier l&apos;authentification.
+                  Script SQL complet (<code className="font-mono">database/structure_mysql.sql</code> pour phpMyAdmin Plesk) : définit <code className="font-mono">employes</code>, <code className="font-mono">points_ramassage</code>, <code className="font-mono">lignes</code>, <code className="font-mono">vehicules</code>, <code className="font-mono">scenarios_optimisation</code>, <code className="font-mono">lignes_optimisees</code>, <code className="font-mono">non_ramasses</code>, <code className="font-mono">projections_mensuelles</code>, <code className="font-mono">planning_absences</code>, <code className="font-mono">propositions_position</code>, <code className="font-mono">audit_log</code>, <code className="font-mono">parametres_application</code> et <code className="font-mono">centres_administratifs</code>.
                 </p>
               </div>
 
@@ -2126,7 +2126,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                   <strong>OpenStreetMap (Overpass Turbo / Nominatim) :</strong> Extrayez les nœuds <code className="font-mono">boundary=administrative</code> (<code className="font-mono">admin_level=4,6,8</code>) avec leur centre géométrique.
                 </li>
                 <li>
-                  <strong>Migration Supabase :</strong> Exécutez le script <code className="font-mono">src/db/gps_precision_migration.sql</code> dans l'éditeur SQL Supabase pour créer la table <code className="font-mono">centres_administratifs</code> et les 5 colonnes GPS sur <code className="font-mono">employes</code>.
+                  <strong>Migration MySQL Plesk :</strong> La table <code className="font-mono">centres_administratifs</code> et les 5 colonnes GPS sur <code className="font-mono">employes</code> sont incluses dans <code className="font-mono">database/structure_mysql.sql</code> (à importer dans phpMyAdmin sur Plesk).
                 </li>
               </ul>
             </div>
@@ -2185,7 +2185,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                   <span>Cahier des Charges Intégré aux Données (v{CAHIER_DES_CHARGES_DATA.version})</span>
                 </h3>
                 <p className="text-slate-500">
-                  Référentiel fonctionnel, schémas PostgreSQL/Supabase, règles GPS et exigences métier intégrés dans <span className="font-mono text-slate-700">StorageService</span> et prêts pour GitHub (<span className="font-mono text-slate-700">CAHIER_DES_CHARGES.md</span>).
+                  Référentiel fonctionnel, schémas MySQL Plesk, règles GPS et exigences métier intégrés dans <span className="font-mono text-slate-700">StorageService</span> et prêts pour GitHub (<span className="font-mono text-slate-700">CAHIER_DES_CHARGES.md</span>).
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2248,7 +2248,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                 <strong className="text-slate-900 font-mono">{CAHIER_DES_CHARGES_DATA.wilayasCouvertes.length} wilayas</strong>
               </div>
               <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                <span className="text-[11px] text-slate-500 block">Tables Supabase</span>
+                <span className="text-[11px] text-slate-500 block">Tables MySQL Plesk</span>
                 <strong className="text-slate-900 font-mono">{CAHIER_DES_CHARGES_DATA.tablesSupabase.length} tables</strong>
               </div>
               <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
@@ -2604,7 +2604,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
 
             {offlineQueue.length === 0 ? (
               <div className="p-6 text-center text-slate-500 bg-slate-50 rounded-lg border border-slate-100">
-                ✓ Toutes les opérations locales ont été synchronisées avec Supabase sans doublon.
+                ✓ Toutes les opérations locales ont été synchronisées avec MySQL Plesk sans doublon.
               </div>
             ) : (
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
@@ -2823,7 +2823,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
                         <span>Administrateur</span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Privilèges complets : gestion des utilisateurs, base Supabase, création/modification/suppression des données collaborateurs et arrêts, journal d'audit.
+                        Privilèges complets : gestion des utilisateurs, base MySQL Plesk, création/modification/suppression des données collaborateurs et arrêts, journal d'audit.
                       </p>
                     </div>
                   </label>
@@ -2925,7 +2925,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 space-y-1">
               <div className="font-semibold flex items-center gap-1.5 text-amber-900">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span>Suppression immédiate dans Supabase</span>
+                <span>Suppression immédiate dans MySQL Plesk</span>
               </div>
               <p className="text-[11px] text-amber-700">
                 L utilisateur n aura plus accès à la plateforme et la suppression est irréversible.

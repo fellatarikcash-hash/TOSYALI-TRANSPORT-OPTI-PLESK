@@ -467,10 +467,10 @@ export default function App() {
         setLastSyncedAt(new Date());
         setSyncError(null);
         setSupabaseSyncMessage(
-          `Synchronisé avec Supabase : ${authoritativeEmployees.length} employés, ${syncedPoints.length} repères, ${sbScenariosRes.data.length} scénario(s).`
+          `Synchronisé avec MySQL Plesk : ${authoritativeEmployees.length} employés, ${syncedPoints.length} repères, ${sbScenariosRes.data.length} scénario(s).`
         );
       } catch (err) {
-        console.warn('Mode hors-ligne actif (Supabase non joignable, utilisation du cache local):', err);
+        console.warn('Mode hors-ligne actif (MySQL Plesk non joignable, utilisation du cache local):', err);
         setIsSupabaseLive(false);
         setSupabaseSyncMessage('Mode hors-ligne actif : données restaurées depuis le cache local.');
 
@@ -843,7 +843,7 @@ export default function App() {
     if (!options?.skipRemoteSync) {
       const res = await batchUpsertEmployeesInSupabase(newEmployees);
       if (!res.success) {
-        const errMsg = `Échec de synchronisation employés dans Supabase : ${res.error || 'Erreur réseau'}. Modification locale annulée.`;
+        const errMsg = `Échec de synchronisation employés dans MySQL Plesk : ${res.error || 'Erreur réseau'}. Modification locale annulée.`;
         setSyncError(errMsg);
         return { success: false, error: res.error };
       }
@@ -868,7 +868,7 @@ export default function App() {
     if (!options?.skipRemoteSync) {
       const res = await batchUpsertReperesInSupabase(newReperes);
       if (!res.success) {
-        const errMsg = `Échec de synchronisation repères dans Supabase : ${res.error || 'Erreur réseau'}. Modification locale annulée.`;
+        const errMsg = `Échec de synchronisation repères dans MySQL Plesk : ${res.error || 'Erreur réseau'}. Modification locale annulée.`;
         setSyncError(errMsg);
         return { success: false, error: res.error };
       }
@@ -890,11 +890,11 @@ export default function App() {
           setLastSyncedAt(new Date());
           setSyncError(null);
         } else if (res.error) {
-          setSyncError(`Échec de synchronisation de la flotte dans Supabase : ${res.error}`);
+          setSyncError(`Échec de synchronisation de la flotte dans MySQL Plesk : ${res.error}`);
         }
       })
       .catch((err: any) => {
-        setSyncError(`Échec de synchronisation de la flotte dans Supabase : ${err?.message || 'Erreur réseau'}`);
+        setSyncError(`Échec de synchronisation de la flotte dans MySQL Plesk : ${err?.message || 'Erreur réseau'}`);
       });
   };
 
@@ -907,7 +907,7 @@ export default function App() {
   const handleRefreshScenarios = useCallback(async () => {
     const res = await fetchScenariosFromSupabase();
     if (res.error) {
-      setSyncError(`Impossible de charger les scénarios depuis Supabase : ${res.error}`);
+      setSyncError(`Impossible de charger les scénarios depuis MySQL Plesk : ${res.error}`);
       return;
     }
     setSavedScenarios(res.data);
@@ -988,7 +988,7 @@ export default function App() {
       }
 
       // Rollback: do NOT modify currentScenario / savedScenarios when Supabase rejects write
-      const errMsg = `Échec de sauvegarde du scénario dans Supabase : ${res.error || 'Erreur API'}. Modification annulée.`;
+      const errMsg = `Échec de sauvegarde du scénario dans MySQL Plesk : ${res.error || 'Erreur API'}. Modification annulée.`;
       setSyncError(errMsg);
       return { success: false, error: res.error };
     }
@@ -1015,7 +1015,7 @@ export default function App() {
   ): Promise<{ success: boolean; error?: string }> => {
     const res = await deleteScenarioInSupabase(scenarioId);
     if (!res.success) {
-      const errMsg = `Échec de suppression du scénario dans Supabase : ${res.error || 'Erreur API'}.`;
+      const errMsg = `Échec de suppression du scénario dans MySQL Plesk : ${res.error || 'Erreur API'}.`;
       setSyncError(errMsg);
       return { success: false, error: res.error };
     }
@@ -1083,7 +1083,7 @@ export default function App() {
         return { success: true, queued: true };
       }
 
-      const errMsg = `Échec de sauvegarde de la projection dans Supabase : ${res.error || 'Erreur API'}. Modification annulée.`;
+      const errMsg = `Échec de sauvegarde de la projection dans MySQL Plesk : ${res.error || 'Erreur API'}. Modification annulée.`;
       setSyncError(errMsg);
       return { success: false, error: res.error };
     }
@@ -1140,7 +1140,7 @@ export default function App() {
         StorageService.saveAbsences(updated);
         return { success: true, queued: true };
       }
-      const errMsg = `Échec d'enregistrement de l'absence dans Supabase : ${res.error || 'Erreur API'}.`;
+      const errMsg = `Échec d'enregistrement de l'absence dans MySQL Plesk : ${res.error || 'Erreur API'}.`;
       setSyncError(errMsg);
       return { success: false, error: res.error };
     }
@@ -1182,7 +1182,7 @@ export default function App() {
         StorageService.saveAbsences(updated);
         return { success: true, queued: true };
       }
-      const errMsg = `Échec de suppression de l'absence dans Supabase : ${res.error || 'Erreur API'}.`;
+      const errMsg = `Échec de suppression de l'absence dans MySQL Plesk : ${res.error || 'Erreur API'}.`;
       setSyncError(errMsg);
       return { success: false, error: res.error };
     }
@@ -1384,7 +1384,7 @@ export default function App() {
             });
             setOfflineQueue(StorageService.getOfflineQueue());
           } else {
-            setSyncError(`Échec de validation dans Supabase : ${res.error}. Modification annulée.`);
+            setSyncError(`Échec de validation dans MySQL Plesk : ${res.error}. Modification annulée.`);
             return;
           }
         } else {
@@ -1479,7 +1479,7 @@ export default function App() {
           });
           setOfflineQueue(StorageService.getOfflineQueue());
         } else {
-          setSyncError(`Échec de confirmation dans Supabase : ${res.error}.`);
+          setSyncError(`Échec de confirmation dans MySQL Plesk : ${res.error}.`);
           return;
         }
       } else {
@@ -1560,7 +1560,7 @@ export default function App() {
         return { success: true };
       }
       // Rollback: do not update state on Supabase error
-      setSyncError(`Échec de mise à jour de ${normalizedEmp.badge} dans Supabase : ${res.error}`);
+      setSyncError(`Échec de mise à jour de ${normalizedEmp.badge} dans MySQL Plesk : ${res.error}`);
       return res;
     }
 
@@ -1571,7 +1571,7 @@ export default function App() {
     handleLogAudit(
       'COLLECTE_GPS_EMPLOYE',
       normalizedEmp.badge,
-      `Mise à jour directe du point de ramassage (Saisi Manuel sur APP. · Wilaya: ${normalizedEmp.wilaya || 'N/A'}, Commune: ${normalizedEmp.commune || 'N/A'}) synchronisée avec Supabase.`
+      `Mise à jour directe du point de ramassage (Saisi Manuel sur APP. · Wilaya: ${normalizedEmp.wilaya || 'N/A'}, Commune: ${normalizedEmp.commune || 'N/A'}) synchronisée avec MySQL Plesk.`
     );
     return res;
   };
@@ -1699,7 +1699,7 @@ export default function App() {
       setLastSyncedAt(new Date());
       setSyncError(null);
     } catch (err: any) {
-      console.warn('Actualisation Supabase impossible:', err);
+      console.warn('Actualisation MySQL Plesk impossible:', err);
       setIsSupabaseLive(false);
     }
   }, []);
@@ -1785,8 +1785,8 @@ export default function App() {
         );
         setGlobalToast(
           tr(
-            `Synchronisation terminée : ${summary.syncedCount} opération(s) appliquée(s) sur Supabase sans doublon.`,
-            `Sync completed: ${summary.syncedCount} operation(s) applied to Supabase without duplicates.`
+            `Synchronisation terminée : ${summary.syncedCount} opération(s) appliquée(s) sur MySQL Plesk sans doublon.`,
+            `Sync completed: ${summary.syncedCount} operation(s) applied to Plesk MySQL without duplicates.`
           )
         );
         setTimeout(() => setGlobalToast(null), 4000);
@@ -1834,8 +1834,8 @@ export default function App() {
         } else {
           setGlobalToast(
             tr(
-              'Conflit résolu et données synchronisées avec Supabase.',
-              'Conflict resolved and data synchronized with Supabase.'
+              'Conflit résolu et données synchronisées avec MySQL Plesk.',
+              'Conflict resolved and data synchronized with Plesk MySQL.'
             )
           );
           setTimeout(() => setGlobalToast(null), 4000);
@@ -1895,7 +1895,7 @@ export default function App() {
       if (sbEmps.length > 0 || sbPoints.length > 0) {
         return {
           success: false,
-          message: `Initialisation refusée : Supabase contient déjà ${sbEmps.length} employé(s) et ${sbPoints.length} repère(s). Les données existantes ne peuvent jamais être écrasées.`,
+          message: `Initialisation refusée : MySQL Plesk contient déjà ${sbEmps.length} employé(s) et ${sbPoints.length} repère(s). Les données existantes ne peuvent jamais être écrasées.`,
         };
       }
 
@@ -1907,7 +1907,7 @@ export default function App() {
       if (!empRes.success || !repRes.success) {
         return {
           success: false,
-          message: `Échec lors de l'insertion Supabase : ${empRes.error || repRes.error}`,
+          message: `Échec lors de l'insertion MySQL Plesk : ${empRes.error || repRes.error}`,
         };
       }
 
@@ -1917,15 +1917,15 @@ export default function App() {
       await handleRefreshFromSupabase();
       handleLogAudit(
         'SEED_ADMIN_EXPLICITE',
-        'Supabase',
+        'MySQL Plesk',
         `Initialisation explicite par Administrateur sur tables vides (${seed.employees.length} employés, ${seed.reperes.length} repères).`
       );
       return {
         success: true,
-        message: `Jeu de démonstration inséré dans Supabase (${seed.employees.length} employés, ${seed.reperes.length} repères).`,
+        message: `Jeu de démonstration inséré dans MySQL Plesk (${seed.employees.length} employés, ${seed.reperes.length} repères).`,
       };
     } catch (err: any) {
-      return { success: false, message: `Erreur réseau/Supabase : ${err?.message || 'inconnue'}` };
+      return { success: false, message: `Erreur réseau/MySQL Plesk : ${err?.message || 'inconnue'}` };
     }
   };
 

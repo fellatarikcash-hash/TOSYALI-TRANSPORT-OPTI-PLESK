@@ -218,8 +218,8 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
     setFeedback({
       type: 'info',
       text: tr(
-        'Échange en cours avec Supabase et réécriture forcée de toutes les données collectées...',
-        'Exchanging with Supabase and force-synchronizing all collected records...'
+        'Échange en cours avec MySQL Plesk et réécriture forcée de toutes les données collectées...',
+        'Exchanging with Plesk MySQL and force-synchronizing all collected records...'
       ),
     });
 
@@ -240,8 +240,8 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
           text:
             data?.error ||
             tr(
-              'Échec de la synchronisation forcée avec la base Supabase.',
-              'Forced synchronization with Supabase failed.'
+              'Échec de la synchronisation forcée avec la base MySQL Plesk.',
+              'Forced synchronization with Plesk MySQL failed.'
             ),
         });
         if (data?.status) setStatus(data.status as SyncBotStatus);
@@ -255,7 +255,7 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
 
       onLogAudit(
         'BOT_SYNCHRO_FORCEE_MANUELLE',
-        'Base Supabase',
+        'Base MySQL Plesk',
         `Synchronisation forcée terminée en ${formatDuration(run.durationMs)} : ${run.employesSynced}/${run.employesRead} employés (${run.employesUnchangedForced} identiques réécrits), ${run.pointsSynced}/${run.pointsRead} points de ramassage.`
       );
 
@@ -379,8 +379,8 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
               <div className="flex flex-wrap items-center gap-2.5">
                 <h3 className="text-base font-bold text-slate-900 tracking-tight">
                   {tr(
-                    'Bot de Synchronisation Autonome · Base Supabase (48h)',
-                    'Autonomous Database Sync Bot · Supabase (48h)'
+                    'Bot de Synchronisation Autonome · Base MySQL Plesk (48h)',
+                    'Autonomous Database Sync Bot · Plesk MySQL (48h)'
                   )}
                 </h3>
                 {status && (
@@ -412,8 +412,8 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
               </div>
               <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
                 {tr(
-                  'Échange automatiquement avec la base SQL Supabase tous les 2 jours (48 heures) sans arrêt et actualise l’intégralité des données collectées (employés & points de ramassage) même lorsque les valeurs sont identiques, sans jamais supprimer les arrêts figés.',
-                  'Automatically exchanges with the Supabase SQL database every 2 days (48 hours) non-stop and refreshes all collected records (employees & pickup stops) even when values are identical, without ever deleting frozen stops.'
+                  'Échange automatiquement avec la base MySQL Plesk tous les 2 jours (48 heures) sans arrêt et actualise l’intégralité des données collectées (employés & points de ramassage) même lorsque les valeurs sont identiques, sans jamais supprimer les arrêts figés.',
+                  'Automatically exchanges with the Plesk MySQL database every 2 days (48 hours) non-stop and refreshes all collected records (employees & pickup stops) even when values are identical, without ever deleting frozen stops.'
                 )}
               </p>
             </div>
@@ -672,7 +672,7 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
         <div className="flex items-center justify-between pt-2">
           <span className="text-[11px] text-slate-500">
             {tr('Base cible :', 'Target DB:')}{' '}
-            <code className="font-mono text-slate-700">{status?.supabaseHost || 'supabase'}</code>
+            <code className="font-mono text-slate-700">{status?.supabaseHost || 'MySQL Plesk'}</code>
           </span>
           <button
             type="submit"
@@ -698,8 +698,8 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
             </h4>
             <p className="text-xs text-slate-500">
               {tr(
-                'Journal persistant des 30 derniers cycles exécutés avec la base Supabase.',
-                'Persistent log of the last 30 cycles executed with Supabase.'
+                'Journal persistant des 30 derniers cycles exécutés avec la base MySQL Plesk.',
+                'Persistent log of the last 30 cycles executed with Plesk MySQL.'
               )}
             </p>
           </div>
@@ -786,14 +786,14 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
           <div>
             <div className="text-xs font-bold text-slate-900">
               {tr(
-                'Optionnel : Script SQL pg_cron (redondance directe dans PostgreSQL tous les 2 jours)',
-                'Optional: PostgreSQL pg_cron SQL Script (direct DB-level 48h redundancy)'
+                'Optionnel : Tâche planifiée Plesk (cron) pour doubler le bot serveur.',
+                'Optional: Plesk scheduled task (cron) to mirror the server bot.'
               )}
             </div>
             <div className="text-[11px] text-slate-500">
               {tr(
-                'Permet de doubler le bot serveur par une tâche planifiée native dans Supabase SQL Editor.',
-                'Mirrors the autonomous server bot with a native scheduled job inside Supabase SQL Editor.'
+                'Permet de doubler le bot serveur par une tâche planifiée native dans Plesk.',
+                'Mirrors the autonomous server bot with a native scheduled job inside Plesk.'
               )}
             </div>
           </div>
