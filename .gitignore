@@ -13,4 +13,4 @@ backups/*.bundle
 .sync-bot-state.json.tmp
 test-results/
 playwright-report/
-
+api/config.local.php
