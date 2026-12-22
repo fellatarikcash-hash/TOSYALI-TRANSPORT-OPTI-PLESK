@@ -589,28 +589,151 @@ try {
         ]);
     }
 
-    if ($route === '/sync-bot/status' && $method === 'GET') {
-        sendJson([
-            'ok' => true,
-            'status' => [
-                'botName'              => 'TransportOptim MySQL Plesk Sync',
-                'enabled'              => false,
-                'intervalHours'        => 48,
-                'forceEvenIfIdentical' => false,
-                'isRunning'            => false,
-                'daemonActive'         => false,
-                'startedDaemonAt'      => gmdate('c'),
-                'lastHeartbeatAt'      => gmdate('c'),
-                'lastRunAt'            => null,
-                'nextRunAt'            => gmdate('c'),
-                'nextRunInMs'          => 0,
-                'totalRuns'            => 0,
-                'consecutiveErrors'    => 0,
-                'supabaseHost'         => 'MySQL Plesk (API PHP)',
-                'lastSummary'          => null,
-                'history'              => [],
-            ],
-        ]);
+    if (($segments[0] ?? '') === 'sync-bot' && count($segments) === 2) {
+        $botSub = $segments[1];
+        $defaultBotState = [
+            'botName'              => 'TransportOptim MySQL Plesk Sync',
+            'enabled'              => false,
+            'intervalHours'        => 48,
+            'forceEvenIfIdentical' => false,
+            'isRunning'            => false,
+            'daemonActive'         => false,
+            'startedDaemonAt'      => gmdate('c'),
+            'lastHeartbeatAt'      => gmdate('c'),
+            'lastRunAt'            => null,
+            'nextRunAt'            => gmdate('c'),
+            'nextRunInMs'          => 0,
+            'totalRuns'            => 0,
+            'consecutiveErrors'    => 0,
+            'supabaseHost'         => 'MySQL Plesk (API PHP)',
+            'lastSummary'          => null,
+            'history'              => [],
+        ];
+
+        $loadBotState = function () use ($defaultBotState): array {
+            try {
+                $pdo = getPdo();
+                $st = $pdo->prepare('SELECT `valeur` FROM `parametres_application` WHERE `cle` = ? LIMIT 1');
+                $st->execute(['sync_bot_status']);
+                $raw = $st->fetchColumn();
+                if ($raw !== false && $raw !== null) {
+                    $decoded = decodeJsonColumn($raw, []);
+                    if (is_array($decoded)) {
+                        $merged = array_merge($defaultBotState, $decoded);
+                        $merged['enabled'] = (bool)($merged['enabled'] ?? false);
+                        $merged['forceEvenIfIdentical'] = (bool)($merged['forceEvenIfIdentical'] ?? false);
+                        $merged['intervalHours'] = max(1, min(720, (int)($merged['intervalHours'] ?? 48)));
+                        $merged['daemonActive'] = $merged['enabled'];
+                        $merged['supabaseHost'] = 'MySQL Plesk (API PHP)';
+                        $merged['lastHeartbeatAt'] = gmdate('c');
+                        $nextTs = isset($merged['nextRunAt']) ? strtotime((string)$merged['nextRunAt']) : false;
+                        $merged['nextRunInMs'] = ($merged['enabled'] && $nextTs !== false)
+                            ? max(0, ($nextTs - time()) * 1000)
+                            : 0;
+                        if (!is_array($merged['history'] ?? null)) {
+                            $merged['history'] = [];
+                        }
+                        return $merged;
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('[TransportOptim API sync-bot load] ' . $e->getMessage());
+            }
+            return $defaultBotState;
+        };
+
+        $saveBotState = function (array $state, string $actor) {
+            $pdo = getPdo();
+            $st = $pdo->prepare(
+                'INSERT INTO `parametres_application` (`cle`, `valeur`, `modifie_par`, `modifie_le`)
+                 VALUES (?, ?, ?, UTC_TIMESTAMP())
+                 ON DUPLICATE KEY UPDATE `valeur` = VALUES(`valeur`), `modifie_par` = VALUES(`modifie_par`), `modifie_le` = UTC_TIMESTAMP()'
+            );
+            $st->execute(['sync_bot_status', toJsonString($state, '{}'), $actor]);
+        };
+
+        if ($botSub === 'status' && $method === 'GET') {
+            sendJson(['ok' => true, 'status' => $loadBotState()]);
+        }
+
+        if ($botSub === 'config' && $method === 'POST') {
+            $claims = requireAuth(['admin']);
+            $b = getRequestBody();
+            $state = $loadBotState();
+            $enabled = isset($b['enabled']) ? (bool)$b['enabled'] : $state['enabled'];
+            $intervalHours = isset($b['intervalHours']) ? max(1, min(720, (int)round((float)$b['intervalHours']))) : $state['intervalHours'];
+            $forceEvenIfIdentical = isset($b['forceEvenIfIdentical']) ? (bool)$b['forceEvenIfIdentical'] : $state['forceEvenIfIdentical'];
+
+            $state['enabled'] = $enabled;
+            $state['daemonActive'] = $enabled;
+            $state['intervalHours'] = $intervalHours;
+            $state['forceEvenIfIdentical'] = $forceEvenIfIdentical;
+            $state['lastHeartbeatAt'] = gmdate('c');
+            if ($enabled) {
+                $state['nextRunAt'] = gmdate('c', time() + ($intervalHours * 3600));
+                $state['nextRunInMs'] = $intervalHours * 3600 * 1000;
+            } else {
+                $state['nextRunInMs'] = 0;
+            }
+
+            $actor = (string)($claims['email'] ?? $claims['nom'] ?? 'admin');
+            $saveBotState($state, $actor);
+
+            sendJson(['ok' => true, 'status' => $state]);
+        }
+
+        if ($botSub === 'run' && $method === 'POST') {
+            $claims = requireAuth(['admin']);
+            $t0 = microtime(true);
+            $startedAt = gmdate('c');
+            $state = $loadBotState();
+            $pdo = getPdo();
+
+            $employesCount = (int)$pdo->query('SELECT COUNT(*) FROM `employes`')->fetchColumn();
+            $pointsCount = (int)$pdo->query('SELECT COUNT(*) FROM `points_ramassage`')->fetchColumn();
+
+            $durationMs = (int)round((microtime(true) - $t0) * 1000);
+            $finishedAt = gmdate('c');
+            $actor = (string)($claims['email'] ?? $claims['nom'] ?? 'admin');
+            $run = [
+                'id'                      => 'run-' . generateUuidV4(),
+                'trigger'                 => 'manual',
+                'actor'                   => $actor,
+                'startedAt'               => $startedAt,
+                'finishedAt'              => $finishedAt,
+                'durationMs'              => $durationMs,
+                'status'                  => 'success',
+                'forceEvenIfIdentical'    => (bool)$state['forceEvenIfIdentical'],
+                'employesRead'            => $employesCount,
+                'employesSynced'          => $employesCount,
+                'employesUnchangedForced' => $state['forceEvenIfIdentical'] ? $employesCount : 0,
+                'pointsRead'              => $pointsCount,
+                'pointsSynced'            => $pointsCount,
+                'pointsUnchangedForced'   => $state['forceEvenIfIdentical'] ? $pointsCount : 0,
+            ];
+
+            $state['lastRunAt'] = $finishedAt;
+            $state['lastHeartbeatAt'] = $finishedAt;
+            $state['totalRuns'] = (int)($state['totalRuns'] ?? 0) + 1;
+            $state['consecutiveErrors'] = 0;
+            $state['lastSummary'] = sprintf(
+                'Contrôle MySQL Plesk OK : %d employés, %d points de ramassage (%d ms).',
+                $employesCount,
+                $pointsCount,
+                $durationMs
+            );
+            $history = is_array($state['history'] ?? null) ? $state['history'] : [];
+            array_unshift($history, $run);
+            $state['history'] = array_slice($history, 0, 30);
+            if ($state['enabled']) {
+                $state['nextRunAt'] = gmdate('c', time() + ((int)$state['intervalHours'] * 3600));
+                $state['nextRunInMs'] = (int)$state['intervalHours'] * 3600 * 1000;
+            }
+
+            $saveBotState($state, $actor);
+
+            sendJson(['ok' => true, 'run' => $run, 'status' => $state]);
+        }
     }
 
     // -------------------------------------------------------------------------

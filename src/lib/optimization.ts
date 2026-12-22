@@ -29,6 +29,7 @@ import {
   NO_CUSTOM_DEPART_ID,
   resolveDepartureOrigins,
 } from './circuitEndpoint';
+import { buildApiUrl } from './api';
 
 export interface OptimizationOptions {
   dateApplication: string;
@@ -2953,7 +2954,7 @@ export async function prefetchRealDistancesToEndpoint(
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2600);
-    const res = await fetch('/api/osrm/table', {
+    const res = await fetch(buildApiUrl('/osrm/table'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ points: allPoints, destinationOnly }),

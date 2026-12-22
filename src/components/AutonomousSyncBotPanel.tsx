@@ -16,6 +16,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { useI18n } from '../lib/i18n';
+import { buildApiUrl, getApiAuthToken } from '../lib/api';
 
 export type SyncBotTrigger = 'auto_48h' | 'manual' | 'startup_catchup' | 'initial_boot';
 
@@ -149,7 +150,7 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
 
   const fetchStatus = useCallback(async (syncDraft = false) => {
     try {
-      const res = await fetch('/api/sync-bot/status', { cache: 'no-store' });
+      const res = await fetch(buildApiUrl('/sync-bot/status'), { cache: 'no-store' });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -224,11 +225,13 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
     });
 
     try {
-      const res = await fetch('/api/sync-bot/run', {
+      const token = getApiAuthToken();
+      const res = await fetch(buildApiUrl('/sync-bot/run'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-admin-email': currentUserEmail,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ actorEmail: currentUserEmail }),
       });
@@ -292,11 +295,13 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
     setFeedback(null);
 
     try {
-      const res = await fetch('/api/sync-bot/config', {
+      const token = getApiAuthToken();
+      const res = await fetch(buildApiUrl('/sync-bot/config'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'x-admin-email': currentUserEmail,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           actorEmail: currentUserEmail,

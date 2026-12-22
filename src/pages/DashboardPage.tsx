@@ -1413,7 +1413,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           onClose={() => setIsExcelImporterOpen(false)}
           onImportComplete={(updatedEmployees, summaryMessage, auditDetails) => {
             onSaveEmployees?.(updatedEmployees, { skipRemoteSync: true });
-            onLogAudit?.('IMPORT_EMPLOYE_MASSE', 'Tableau de Bord / Supabase', auditDetails);
+            onLogAudit?.('IMPORT_EMPLOYE_MASSE', 'Tableau de Bord / MySQL Plesk', auditDetails);
             setImportSuccessBanner(summaryMessage);
             setTimeout(() => setImportSuccessBanner(null), 7000);
           }}

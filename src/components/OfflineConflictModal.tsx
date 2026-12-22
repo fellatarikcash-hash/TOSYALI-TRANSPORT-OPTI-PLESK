@@ -107,7 +107,7 @@ export const OfflineConflictModal: React.FC<OfflineConflictModalProps> = ({
                   <div className="bg-white rounded-lg border border-blue-200 p-3 space-y-1.5">
                     <div className="flex items-center gap-1.5 text-blue-800 font-bold text-[11px] uppercase">
                       <Server className="w-3.5 h-3.5" />
-                      <span>{tr('Version serveur (Supabase)', 'Server Version (Supabase)')}</span>
+                      <span>{tr('Version serveur (MySQL Plesk)', 'Server Version (Plesk MySQL)')}</span>
                     </div>
                     <p className="text-slate-800 leading-relaxed break-words">{c.summaryServer}</p>
                     {c.serverUpdatedAt && (

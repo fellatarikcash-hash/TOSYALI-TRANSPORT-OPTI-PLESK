@@ -586,7 +586,7 @@ export const WorkspaceTopBar: React.FC<
             onClick={onForceSync}
             data-testid="sync-status-indicator"
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100 cursor-pointer"
-            title={syncErrorMessage || tr('Erreur de synchronisation Supabase', 'Supabase synchronization error')}
+            title={syncErrorMessage || tr('Erreur de synchronisation MySQL Plesk', 'Plesk MySQL synchronization error')}
           >
             <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
             <span>{tr('erreur', 'error')}</span>
@@ -616,7 +616,7 @@ export const WorkspaceTopBar: React.FC<
           <div
             data-testid="sync-status-indicator"
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold border bg-emerald-50 border-emerald-200 text-emerald-800"
-            title={tr('Données synchronisées avec Supabase', 'Data synchronized with Supabase')}
+            title={tr('Données synchronisées avec MySQL Plesk', 'Data synchronized with Plesk MySQL')}
           >
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span className="hidden sm:inline">{tr('synchronisé', 'synced')}</span>

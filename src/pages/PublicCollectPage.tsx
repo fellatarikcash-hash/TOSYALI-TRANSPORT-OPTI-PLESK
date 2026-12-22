@@ -839,9 +839,9 @@ export const PublicCollectPage: React.FC<PublicCollectPageProps> = ({
           'تم تسجيل وتحديث نقطة الركوب بنجاح في قاعدة البيانات !'
         )
       : tr3(
-          'Point de ramassage enregistré localement (en attente de synchronisation avec Supabase).',
-          'Pickup point saved locally (pending synchronization with Supabase).',
-          'تم حفظ نقطة الركوب محلياً (في انتظار المزامنة مع Supabase).'
+          'Point de ramassage enregistré localement (en attente de synchronisation avec MySQL Plesk).',
+          'Pickup point saved locally (pending synchronization with Plesk MySQL).',
+          'تم حفظ نقطة الركوب محلياً (في انتظار المزامنة مع MySQL Plesk).'
         )
     : '';
 
@@ -854,9 +854,9 @@ export const PublicCollectPage: React.FC<PublicCollectPageProps> = ({
         )
       : submitSuccess.code === 'saved_cloud'
       ? tr3(
-          'Synchronisé directement avec la base de données Supabase.',
-          'Synchronized directly with Supabase database.',
-          'تمت المزامنة مباشرة مع قاعدة بيانات Supabase.'
+          'Synchronisé directement avec la base de données MySQL Plesk.',
+          'Synchronized directly with Plesk MySQL database.',
+          'تمت المزامنة مباشرة مع قاعدة بيانات MySQL Plesk.'
         )
       : submitSuccess.isTimeout
       ? tr3(
@@ -2086,7 +2086,7 @@ export const PublicCollectPage: React.FC<PublicCollectPageProps> = ({
                     {tr3(
                       'Votre point de ramassage sera directement enregistré dans la base de données et pris en compte par la planification.',
                       'Your pickup point will be saved directly to the database and included in route planning.',
-                      'سيتم تسجيل نقطة ركوبك مباشرة في قاعدة بيانات Supabase واعتمادها في مسارات النقل.'
+                      'سيتم تسجيل نقطة ركوبك مباشرة في قاعدة بيانات MySQL Plesk واعتمادها في مسارات النقل.'
                     )}
                   </div>
 
@@ -2139,8 +2139,8 @@ export const PublicCollectPage: React.FC<PublicCollectPageProps> = ({
                     <span>
                       {isSubmitting
                         ? tr3(
-                            'Enregistrement dans Supabase...',
-                            'Saving to Supabase...',
+                            'Enregistrement dans MySQL Plesk...',
+                            'Saving to Plesk MySQL...',
                             'جارِ الحفظ في قاعدة البيانات...'
                           )
                         : tr3(

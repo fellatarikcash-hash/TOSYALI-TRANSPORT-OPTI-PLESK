@@ -39,6 +39,7 @@ import { PublicCollectPage } from './pages/PublicCollectPage';
 import { GpsQualityAnalysisPage } from './pages/GpsQualityAnalysisPage';
 import { RealPlanningAnalysisPage } from './pages/RealPlanningAnalysisPage';
 import { fetchPlanningReelImports } from './lib/realPlanningSupabase';
+import { buildApiUrl } from './lib/api';
 import { clearGpsClassificationCache, classerPrecisionGps, normalizeLocationDataSource } from './lib/gpsPrecision';
 import {
   extractBirthYearFromRow,
@@ -1711,7 +1712,7 @@ export default function App() {
 
     const checkAutonomousBot = async () => {
       try {
-        const res = await fetch('/api/sync-bot/status', { cache: 'no-store' });
+        const res = await fetch(buildApiUrl('/sync-bot/status'), { cache: 'no-store' });
         if (!res.ok || !active) return;
         const data = await res.json();
         const botLastRunAt: string | null = data?.status?.lastRunAt ?? null;
