@@ -134,7 +134,7 @@ export const AutonomousSyncBotPanel: React.FC<AutonomousSyncBotPanelProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // Editable config draft
-  const [draftEnabled, setDraftEnabled] = useState<boolean>(true);
+  const [draftEnabled, setDraftEnabled] = useState<boolean>(false);
   const [draftForceIdentical, setDraftForceIdentical] = useState<boolean>(true);
   const [draftIntervalHours, setDraftIntervalHours] = useState<number>(48);
   const [configDirty, setConfigDirty] = useState<boolean>(false);

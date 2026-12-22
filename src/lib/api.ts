@@ -3,7 +3,7 @@
  * Le jeton d'authentification Bearer est conservé exclusivement en mémoire vive.
  */
 
-export const API_BASE_URL = '/api';
+export const API_BASE_URL = 'https://TRANSPORT.OPTI.geocimetiere.org/api';
 
 let memoryAuthToken: string | null = null;
 

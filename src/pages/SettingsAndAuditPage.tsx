@@ -638,7 +638,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
       if (exists) {
         const res = await updateUserInSupabase(userToSave);
         if (!res.success) {
-          setUserModalError(`Erreur lors de la mise à jour dans Supabase : ${res.error}. L'écran n'a pas été modifié.`);
+          setUserModalError(`Erreur lors de la mise à jour dans MySQL Plesk : ${res.error}. L'écran n'a pas été modifié.`);
           return;
         }
         passwordSavedRemote = res.passwordSavedRemote !== false;
@@ -650,12 +650,12 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
         onLogAudit(
           'MODIFICATION_UTILISATEUR',
           userToSave.email,
-          `Mise à jour compte (${userToSave.role})${pwdTrimmed ? ' + mot de passe mis à jour' : ''} dans Supabase.`
+          `Mise à jour compte (${userToSave.role})${pwdTrimmed ? ' + mot de passe mis à jour' : ''} dans MySQL Plesk.`
         );
       } else {
         const res = await createUserInSupabase(userToSave);
         if (!res.success) {
-          setUserModalError(`Erreur lors de la création dans Supabase : ${res.error}. L'écran n'a pas été modifié.`);
+          setUserModalError(`Erreur lors de la création dans MySQL Plesk : ${res.error}. L'écran n'a pas été modifié.`);
           return;
         }
         passwordSavedRemote = res.passwordSavedRemote !== false;
@@ -1458,7 +1458,7 @@ export const SettingsAndAuditPage: React.FC<SettingsAndAuditPageProps> = ({
           <div className="bg-white rounded-xl p-6 border border-slate-200 shadow-sm space-y-4">
             <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Server className="w-4 h-4 text-emerald-600" />
-              <span>Tables Détectées dans la Base Supabase</span>
+              <span>Tables Détectées dans la Base MySQL Plesk</span>
             </h4>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
