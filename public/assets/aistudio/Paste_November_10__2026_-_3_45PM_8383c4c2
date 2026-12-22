@@ -1,0 +1,846 @@
+Cahier des charges — TransportOptim
+Application d'optimisation du transport du personnel — site Tosyali Algérie
+Version finale 3.0 — 10 novembre 2026 (remplace la version du 3 novembre 2026)
+0. Synthèse des changements par rapport à la v1
+#
+Constat sur la v1
+Amélioration apportée en v2
+1
+Aucune exigence numérotée ni critère d'acceptation
+Exigences identifiées (EF-xx, ENF-xx) avec critères de recette (§12)
+2
+La collecte publique s'appuie sur le seul numéro de badge : usurpation et écrasement de positions possibles
+Collecte sécurisée : second facteur léger, limitation de débit, validation par un administrateur avant mise à jour de la fiche (§4.1)
+3
+Distances à vol d'oiseau × coefficient de détour
+Matrice de temps/distances routières avec repli sur le coefficient (§6.1)
+4
+Uniquement le trajet aller (vers le site)
+Ramassage (aller) par défaut, avec option aller-retour couplé aux relèves de 07:45, 15:45 et 23:45 (§4.2.6.3, §6.3)
+5
+Heuristique unique (sweep + plus proche voisin + 2-opt)
+Pipeline paramétrable : sweep ou savings en construction, 2-opt/Or-opt en amélioration, comparaison de scénarios (§6.2)
+6
+Projection mensuelle recalculée jour par jour sans mutualisation
+Calcul par composition de tranche, avec cache : les jours identiques ne sont calculés qu'une fois (§6.5)
+7
+Rôle employe non défini, admin tout-puissant
+Rôles admin, planificateur, lecteur ; journal d'audit (§5)
+8
+Données personnelles (domicile, GPS, téléphone) sans cadre de conformité
+Section protection des données (loi algérienne 18-07), consentement, durées de conservation (§9)
+9
+Modèle de données minimal, sans contraintes ni index
+Modèle détaillé : affectations, scénarios, historique, contraintes, PostGIS (§7)
+10
+Aucun objectif chiffré (performance, disponibilité, coût)
+Exigences non fonctionnelles mesurables et indicateurs de performance métier (§8, §10)
+11
+Repli localStorage pour tout
+Mode hors ligne complet avec synchronisation différée, le serveur restant la source de vérité (§4.3)
+12
+Pas de feuille de route ni de risques
+Phasage, jalons, risques et hypothèses à valider (§11, §13)
+Compléments intégrés depuis la version 2.0
+Demande
+Où la trouver
+Regroupement : au moins 2 employés par point ; employé isolé ramassé à son domicile, premier arrêt de la ligne
+§4.2.4.1 (EF-95, EF-96), §6.4
+Effectif par point de ramassage et par shift selon le planning
+§4.2.4.1 (EF-97)
+Commune, daïra et wilaya des nouveaux points renseignées automatiquement
+§4.2.4.1 (EF-98, EF-99)
+Employés non ramassés identifiés (groupe, adresse, point de ramassage)
+§4.2.6.1 (EF-101 à EF-103)
+Sauvegarde des résultats : lignes, planning, projection mensuelle
+§4.2.6.2 (EF-104 à EF-106)
+Ramassage (aller) par défaut ; aller-retour couplé et réutilisation des bus en option ; relèves de 07:45, 15:45 et 23:45
+§4.2.6.3 (EF-116 à EF-120)
+Planning : effectifs et filtres par groupe, shift et région
+§4.2.8.1 (EF-107 à EF-109)
+Cycle 3×8 continu, groupe en repos et son effectif, nuit commençant la veille
+§4.2.8.2 (EF-110 à EF-115)
+Collecte : affichage du point existant, correction validée par l'administrateur
+§4.1.1 (EF-90 à EF-94)
+Revue de sécurité et correctifs
+§5.1 (ENF-21 à ENF-30)
+Mode hors ligne complet avec synchronisation différée
+§4.3 (EF-121 à EF-128)
+1. Contexte et objectifs
+1.1 Contexte
+Le site sidérurgique Tosyali, près d'Oran, emploie plusieurs millier de personnes résidant dans les wilayas d'Oran, Mostaganem et Mascara. Le transport du personnel pose les difficultés suivantes :
+• multiplicité des lieux de résidence et des points de ramassage ;
+• flotte hétérogène (bus de 29 places, minibus, vans) en nombre limité ;
+• cycles de travail différents (Production 6×2, Jour 5×2) avec trois tranches horaires (nuit, jour, soir) ;
+• nécessité de réduire le nombre de bus, les kilomètres et le temps de trajet, tout en garantissant la ponctualité.
+1.2 Objectifs
+1. Collecter de façon fiable les positions GPS des employés depuis un smartphone.
+2. Gérer employés, repères, véhicules, groupes et paramètres (espace administrateur).
+3. Optimiser les lignes de ramassage (aller et retour) sous contraintes de capacité, de durée et d'horaires.
+4. Planifier les équipes selon les cycles 6×2 et 5×2.
+5. Projeter sur un mois les besoins en lignes par tranche, et comparer des scénarios.
+6. Exporter les résultats (CSV, XLSX, KML/KMZ, liens Google Maps, feuilles de route PDF).
+7. Piloter par des indicateurs et des graphiques.
+1.3 Indicateurs de réussite (cibles à valider)
+Indicateur
+Cible
+Taux de couverture GPS des employés actifs
+≥ 95 %
+Employés non affectés à une ligne (hors cas justifiés)
+≤ 2 %
+Taux de remplissage moyen des bus
+≥ 80 %
+Durée de trajet maximale par employé
+≤ 60 minutes (paramétrable)
+Réduction du nombre de bus par rapport à la situation actuelle
+à mesurer sur la base de référence (§10)
+Temps de calcul d'une optimisation (1 000 employés, 1 tranche)
+≤ 30 secondes
+1.4 Hors périmètre (v2)
+• Suivi GPS temps réel des bus et notifications push (voir §14).
+• Gestion de la paie, de la maintenance ou du carburant des véhicules.
+• Application native : l'application reste web, responsive.
+2. Acteurs et rôles
+Acteur
+Description
+Accès
+Employé
+Personnel transporté ; renseigne sa position
+Page publique de collecte uniquement
+Administrateur
+Responsable de l'application
+Accès complet, gestion des comptes et paramètres
+Planificateur
+Équipe transport / RH
+Employés, repères, véhicules, lignes, projections, planning ; pas de gestion des comptes
+Lecteur
+Direction, chefs d'unité
+Lecture seule : tableau de bord, statistiques, lignes, exports
+Chauffeur (évolution)
+Conducteur de bus
+Consultation de sa feuille de route
+3. Glossaire
+• Repère : point de rassemblement (arrêt, parking, place) où les employés montent dans le bus.
+• Tranche : plage de poste — nuit, jour, soir.
+• Groupe : ensemble d'employés suivant le même cycle de rotation.
+• Ligne : parcours ordonné de repères effectué par un véhicule pour une tranche, un sens et une date.
+• Scénario : jeu de paramètres et résultat d'optimisation enregistrés pour comparaison.
+• Sens aller / retour : domicile → site / site → domicile.
+4. Périmètre fonctionnel
+4.1 Collecte GPS (page publique)
+Seule page accessible sans compte. Elle ne donne accès à aucune donnée sur les autres employés.
+Réf.
+Exigence
+EF-01
+Saisie du badge, avec contrôle que le badge correspond à un employé actif.
+EF-02
+Second facteur léger : saisie d'un élément connu de l'employé (par exemple les 4 derniers chiffres du téléphone ou la date de naissance), afin d'empêcher l'usurpation d'un badge.
+EF-03
+Capture GPS par l'API du navigateur, avec enregistrement de la précision (en mètres) ; refus au-delà d'un seuil paramétrable (ex. 100 m) avec invitation à réessayer à l'extérieur.
+EF-04
+Saisie manuelle de coordonnées ou sélection sur carte en repli (formats DMS, liens Google Maps, Plus Codes acceptés).
+EF-05
+Validation de zone par polygone (Oran, Mostaganem, Mascara) plutôt que par simple rectangle nord/sud/est/ouest.
+EF-06
+Numéro de bus habituel facultatif ; consentement explicite à l'usage de la position pour l'organisation du transport.
+EF-07
+Affichage de la position sur la carte, lien Google Maps de vérification, distance estimée jusqu'au site.
+EF-08
+Une nouvelle collecte pour un badge déjà renseigné n'écrase pas la fiche : elle est enregistrée avec le statut à valider et l'ancienne position est conservée.
+EF-09
+Limitation de débit (par badge et par adresse IP) et protection anti-robot.
+EF-10
+Mode hors ligne : la collecte est mise en file d'attente locale et envoyée dès le retour du réseau.
+Le traitement passe par une fonction serveur (et non par une écriture directe anonyme sur la table), qui applique les contrôles EF-01, EF-02, EF-05 et EF-09.
+Cycle de vie d'une collecte : reçue → à valider (hors zone, précision faible, changement important de position) ou validée automatiquement → mise à jour de la fiche employé → archivée. Un administrateur peut valider, rejeter ou corriger.
+4.1.1 Vérification et correction d'un point déjà enregistré
+Réf.
+Exigence
+EF-90
+Après saisie du badge et du second facteur (EF-02), si l'employé a déjà un point de ramassage, la page l'affiche sur une carte (OpenStreetMap) avec l'adresse, la commune, la daïra et la wilaya, et un lien « Ouvrir dans Google Maps / Street View » dans un nouvel onglet (gratuit, sans clé). Avant le second facteur, aucune position n'est affichée (§5.1).
+EF-91
+L'employé peut confirmer le point (« il est correct ») ou proposer une correction en déplaçant le repère sur la carte ou en saisissant de nouvelles coordonnées.
+EF-92
+Une correction crée une proposition au statut à valider : la fiche employé n'est pas modifiée et l'ancien point reste utilisé par l'optimisation.
+EF-93
+L'administrateur ou le planificateur voit l'ancien et le nouveau point sur une même carte, avec la distance de déplacement, puis valide, rejette ou corrige. À la validation seulement, la fiche est mise à jour, l'ancienne position est conservée dans l'historique, et commune, daïra, wilaya et région sont recalculées (EF-98).
+EF-94
+Une proposition éloignée de plus de 5 km de l'ancien point (paramètre) est signalée comme changement important et contrôlée en priorité ; une proposition hors zone est refusée automatiquement. Le nombre de propositions en attente apparaît sur le tableau de bord.
+4.2 Espace de gestion
+4.2.1 Accès et comptes
+Réf.
+Exigence
+EF-11
+Connexion par e-mail et mot de passe (Supabase Auth) ; politique de mot de passe robuste et authentification à deux facteurs obligatoire pour les administrateurs.
+EF-12
+Premier administrateur créé à l'installation par une fonction serveur, utilisable une seule fois ; aucun mot de passe par défaut.
+EF-13
+Création, désactivation et suppression de comptes par les administrateurs via fonction serveur ; un administrateur ne peut ni supprimer ni rétrograder son propre compte ; il doit toujours rester au moins un administrateur actif.
+EF-14
+Journal d'audit des actions sensibles (connexion, création/suppression de compte, import, suppression en masse, changement de paramètres, validation de lignes).
+4.2.2 Tableau de bord
+• KPIs : employés actifs, bus disponibles, repères actifs, taux de collecte, taux de remplissage moyen.
+• Qualité des données : employés sans GPS, positions à valider, doublons, hors zone.
+• Accès rapide aux tâches fréquentes (collectes à valider, dernier scénario, lignes non attribuées).
+4.2.3 Gestion des employés
+Réf.
+Exigence
+EF-20
+CRUD complet ; champs : badge, nom, adresse, wilaya, daïra, commune, GPS (avec précision et date), repère, bus habituel, durée d'arrêt, groupe, téléphone, statut actif, dates d'entrée et de sortie.
+EF-21
+Import CSV/collage avec détection du séparateur, modèle téléchargeable, colonnes : matricule, nom, adresse, gps, arret_min, groupe, wilaya, daira, commune. Les groupes inconnus sont créés. Les lignes en erreur sont listées dans un rapport téléchargeable sans bloquer les autres ; un aperçu avant validation indique créations, mises à jour et rejets.
+EF-22
+Import par upsert sur le badge (mise à jour des fiches existantes) avec choix des colonnes à écraser.
+EF-23
+Filtres : groupe, texte, wilaya → daïra → commune (listes dépendantes), statut GPS.
+EF-24
+Sélection individuelle ou de tous les résultats filtrés ; actions groupées : affectation à un groupe, désactivation, suppression par lots avec confirmation. La désactivation est préférée à la suppression (conservation de l'historique).
+EF-25
+Détection de doublons (même badge, même nom + adresse proche, même coordonnée) avec fusion assistée.
+EF-26
+Exports CSV, XLSX et PDF de la liste filtrée.
+EF-27
+Absences planifiées (congés, formation, maladie) pouvant exclure un employé des lignes sur une période, sans modifier son groupe.
+4.2.4 Gestion des repères
+Réf.
+Exigence
+EF-30
+CRUD complet ; champs : nom, adresse, wilaya, daïra, commune, GPS, rayon de marche, région, type, capacité d'attente et possibilité d'arrêt du bus (largeur de voie, sécurité) ; statut actif/inactif.
+EF-31
+Import CSV avec modèle (nom, adresse, gps, rayon_m, region, wilaya, daira, commune) et mêmes garanties que l'import employés.
+EF-32
+Regroupement automatique en repères (clustering, voir §6.4), avec aperçu cartographique et validation manuelle avant enregistrement ; verrouillage des repères validés.
+EF-33
+Statistiques par repère : effectif, distance moyenne et maximale de marche, nombre de lignes desservant le repère.
+EF-34
+Alerte si un repère est trop éloigné d'une route carrossable ou si un employé est à plus du rayon de marche de son repère.
+4.2.4.1 Regroupement et points de ramassage
+Réf.
+Exigence
+EF-95
+Seuil minimal : un point de ramassage n'est créé que s'il regroupe au moins 2 employés dans le rayon de marche (paramètre min_employes_par_repere, 2 par défaut).
+EF-96
+Employé isolé : un employé sans voisin dans son rayon n'est rattaché à aucun repère. Il est ramassé à son domicile, comme premier arrêt au départ de la ligne qui l'accueille, et marqué ramassage individuel. La ligne retenue est celle dont le parcours passe le plus près de son domicile, sans dépasser la capacité ni la durée maximale.
+EF-97
+Effectif par point : chaque repère affiche le nombre d'employés qui y seront ramassés, avec la liste nominative. Un filtre (date, shift nuit / jour / soir, groupe, région, wilaya, daïra, commune) donne l'effectif selon le planning : colonnes total rattaché, nuit, jour, soir, en repos ce jour.
+EF-98
+Localisation automatique : tout repère généré, ou dont les coordonnées changent, reçoit automatiquement sa commune, sa daïra, sa wilaya et sa région, par recherche de la zone qui contient le point (limites stockées dans wilayas_ref). Repli : commune la plus proche, puis géocodage inverse individuel (jamais en masse). Le résultat est marqué auto et reste modifiable.
+EF-99
+Un repère généré porte l'origine généré et le statut à valider jusqu'à contrôle par un planificateur ; il est ensuite verrouillé (EF-32).
+EF-100
+Rapport de regroupement téléchargeable : repères créés, employés rattachés, employés isolés, marche moyenne et maximale.
+4.2.5 Gestion des véhicules
+Réf.
+Exigence
+EF-40
+CRUD ; champs : nom, type (bus 29 places, minibus, van), capacité, nombre disponible, couleur, numéro de bus, immatriculation, statut (disponible, en maintenance), prestataire.
+EF-41
+Disponibilité par période : un véhicule en maintenance est exclu de l'optimisation sur les dates concernées.
+EF-42
+Coût par kilomètre et coût fixe journalier facultatifs, pour comparer des scénarios en dinars.
+4.2.6 Lignes et optimisation
+Voir le détail des algorithmes au §6.
+Réf.
+Exigence
+EF-50
+Paramètres : heure d'arrivée au site, capacité, durée maximale de trajet, vitesse moyenne (repli), coefficient de détour (repli), durée d'arrêt par repère, stratégie (minimiser les bus, remplissage uniforme, minimiser les kilomètres), sens (aller par défaut ; retour ; aller-retour couplé, voir §4.2.6.3).
+EF-51
+Tranches nuit, jour, soir, avec heures d'arrivée et de départ distinctes.
+EF-52
+Contraintes dures : capacité, durée maximale, nombre de véhicules disponibles par type, un employé dans une seule ligne par tranche et par sens. Contraintes souples : remplissage minimal, équilibre des durées de trajet, marche maximale.
+EF-53
+Résultat : lignes avec arrêts ordonnés, horaires de passage calculés, distance, durée, remplissage, coût estimé, carte.
+EF-54
+Liste des non-attribués avec raison (capacité, durée, hors zone, sans GPS, aucun véhicule) et suggestion (ajouter un véhicule, créer un repère, relever la durée maximale).
+EF-55
+Ajustement manuel : déplacer un arrêt d'une ligne à l'autre, avec recalcul immédiat des horaires et contrôle des contraintes.
+EF-56
+Scénarios : enregistrement nommé, comparaison côte à côte (bus, km, coût, remplissage, non-attribués), statut brouillon → validé → publié.
+EF-57
+Exports : CSV, XLSX, KML/KMZ, liens Google Maps (découpés si plus de 10 arrêts), feuilles de route PDF par ligne (arrêts, horaires, effectifs, liste nominative, contact).
+4.2.6.1 Employés non ramassés
+Réf.
+Exigence
+EF-101
+À chaque lancement, l'écran de résultats affiche en tête un bandeau « N employés non ramassés » qui ouvre la liste. Les employés isolés (EF-96) ne sont pas dans cette liste : ils sont ramassés à leur domicile.
+EF-102
+La liste, triable et exportable (CSV, XLSX, PDF), donne pour chaque employé : badge, nom, groupe, shift du jour, adresse complète (commune, daïra, wilaya), coordonnées avec lien carte, point de ramassage prévu (repère ou domicile), raison (capacité, durée maximale, hors zone, sans GPS, aucun véhicule, absent) et action suggérée.
+EF-103
+Un non-ramassé peut être affecté à la main à une ligne (EF-55) ; le compteur se met à jour. Les non-ramassés restent visibles sur le tableau de bord et, jour par jour, dans la projection mensuelle.
+4.2.6.2 Enregistrement des résultats
+Réf.
+Exigence
+EF-104
+Chaque optimisation enregistre automatiquement un scénario complet : paramètres, graine, version d'algorithme, lignes, arrêts, horaires, affectations nominatives employé → ligne → arrêt, non-ramassés, indicateurs, et un instantané du planning utilisé (poste de chaque groupe par date et par shift), pour que le résultat reste reproductible si le planning change ensuite.
+EF-105
+Les projections mensuelles sont enregistrées par défaut : synthèse par tranche, détail jour par jour, lignes projetées et non-ramassés, avec le lien vers le scénario source.
+EF-106
+Un historique liste les scénarios et projections (date, auteur, mois, tranche) : consultation sans recalcul, comparaison de deux versions, duplication, suppression avec confirmation (administrateur). Le scénario au statut publié est la référence des feuilles de route, des statistiques et du tableau de bord.
+4.2.6.3 Circuits aller-retour couplés et réutilisation des bus
+Par défaut, l'optimisation porte sur le ramassage des employés (aller vers le site). L'option aller-retour couplé permet, aux trois relèves, à un même bus de déposer les employés qui prennent leur poste puis de repartir avec ceux qui le terminent, par le même circuit.
+Relève au site
+Entrants (arrivée du bus)
+Sortants (départ du bus)
+07:45
+Jour
+Nuit
+15:45
+Soir
+Jour
+23:45
+Nuit (de la date suivante)
+Soir
+Réf.
+Exigence
+EF-116
+Heures de relève par défaut : 07:45, 15:45 et 23:45 (paramètres). Les entrants arrivent à l'heure de relève au plus tard ; les sortants partent à l'heure de relève.
+EF-117
+Mode par défaut : ramassage (aller), c'est-à-dire des circuits qui amènent les entrants au site. Les modes retour seul et aller-retour couplé restent disponibles en option, au lancement ou par paramètre. En aller-retour couplé, le bus fait l'aller puis repart aussitôt pour le retour (dépôt des sortants, parcours inverse), le site étant le point de jonction. EF-118 à EF-120 s'appliquent quand cette option est activée.
+EF-118
+Les arrêts d'un circuit sont l'ensemble des points des entrants et des sortants ; la capacité est respectée séparément à l'aller et au retour, et la durée maximale de trajet pour chaque employé dans les deux sens. Si les parcours des entrants et des sortants ne se recoupent pas, le bus enchaîne deux circuits distincts.
+EF-119
+Réutilisation : un bus servi à une relève est réutilisé pour la suivante dès que son retour est terminé et qu'il peut atteindre le premier arrêt du nouveau circuit avant l'heure requise (temps de rotation et pause du chauffeur paramétrables). L'optimisation minimise le nombre de bus sur la journée de 24 h, et non par tranche.
+EF-120
+Résultat : une fiche par circuit avec l'aller et le retour (arrêts, horaires, effectifs entrants et sortants, kilomètres), un plan de roulement des bus sur la journée, et les indicateurs : bus utilisés, remplissage à l'aller et au retour, kilomètres à vide. Les exports et feuilles de route couvrent l'aller-retour.
+4.2.7 Projection mensuelle
+Réf.
+Exigence
+EF-60
+Choix d'un mois et d'un scénario de paramètres ; calcul par jour et par tranche avec les employés actifs, géolocalisés, présents (hors absences) et dont le groupe est en poste.
+EF-61
+Synthèse par tranche : effectif, lignes, passagers, kilomètres, durée, coût, non-attribués ; détail jour par jour.
+EF-62
+Besoin maximal de flotte par tranche et par type de véhicule sur le mois (dimensionnement) et jours critiques.
+EF-63
+Enregistrement des projections : voir EF-105 (enregistrées par défaut, avec option de calcul sans enregistrement).
+EF-64
+Exports CSV/XLSX de la synthèse et du détail.
+4.2.8 Planning des équipes
+Réf.
+Exigence
+EF-70
+Cycles configurables, définis en données et non en dur : 6×2 Production (cycle de 8 jours, 4 groupes ; confirmé par le planning d'octobre 2026 : 2 jours de repos, 2 de nuit, 2 de jour, 2 de soir, dans cet ordre ; voir §4.2.8.2) et 5×2 Jour (dimanche→jeudi, repos vendredi-samedi).
+EF-71
+Calendrier par semaine ou mois, code couleur par poste ; création et modification de groupes (nom, couleur, date de référence, décalage).
+EF-72
+Calcul du poste par nombre de jours calendaires depuis la date de référence, sans dépendance au fuseau horaire (dates manipulées en AAAA-MM-JJ).
+EF-73
+Gestion des jours fériés et des échanges de poste ponctuels.
+EF-74
+Filtres de localisation et tableau des employés du jour (groupe, poste, localisation).
+EF-75
+Heures d'arrivée au site par défaut : jour 07:45, soir 15:45, nuit 23:45 (poste commençant la veille). Ce sont aussi les heures de fin de poste, donc de départ des bus retour (EF-116).
+4.2.8.1 Effectifs par groupe, shift et région
+Réf.
+Exigence
+EF-107
+Le champ région est ajouté aux employés. Il est rempli automatiquement à partir de la wilaya, de la daïra et de la commune (table regions_ref paramétrable) et reste modifiable.
+EF-108
+Le planning affiche, pour la date choisie, un tableau d'effectifs par groupe × shift (nuit, jour, soir, repos) avec totaux, puis les vues région × shift et groupe × région.
+EF-109
+Filtres combinables : région, wilaya, daïra, commune, groupe, shift, date. Les compteurs et le tableau des employés se recalculent ; un clic sur une cellule ouvre la liste nominative ; export CSV, XLSX, PDF.
+4.2.8.2 Cycle 3×8 continu et groupe en repos
+Le planning de production d'octobre 2026 confirme un cycle de 8 jours pour 4 groupes en 3×8 continu : chaque groupe fait 2 jours de repos, 2 de nuit, 2 de jour, 2 de soir (6 jours travaillés pour 2 de repos), décalé de 2 jours par rapport au groupe suivant. Chaque jour, un groupe occupe chaque shift et un groupe est en repos.
+Date
+Jour
+Groupe 01
+Groupe 02
+Groupe 03
+Groupe 04
+En repos
+01/10/2026
+Jeudi
+SOIR
+REPOS
+NUIT
+JOUR
+Groupe 02
+02/10/2026
+Vendredi
+REPOS
+NUIT
+JOUR
+SOIR
+Groupe 01
+03/10/2026
+Samedi
+REPOS
+NUIT
+JOUR
+SOIR
+Groupe 01
+04/10/2026
+Dimanche
+NUIT
+JOUR
+SOIR
+REPOS
+Groupe 04
+05/10/2026
+Lundi
+NUIT
+JOUR
+SOIR
+REPOS
+Groupe 04
+06/10/2026
+Mardi
+JOUR
+SOIR
+REPOS
+NUIT
+Groupe 03
+07/10/2026
+Mercredi
+JOUR
+SOIR
+REPOS
+NUIT
+Groupe 03
+08/10/2026
+Jeudi
+SOIR
+REPOS
+NUIT
+JOUR
+Groupe 02
+Ce tableau sert de jeu de référence pour la recette : le calcul par cycle doit le reproduire exactement.
+Réf.
+Exigence
+EF-110
+Le cycle est enregistré en données : repos, repos, nuit, nuit, jour, jour, soir, soir. Chaque groupe a une date de début de repos ; d'après le planning d'octobre 2026 (à vérifier) : groupe 02 le 30/09/2026, groupe 01 le 02/10/2026, groupe 04 le 04/10/2026, groupe 03 le 06/10/2026.
+EF-111
+Le groupe en repos est identifié sur le planning (ligne « En repos », couleur distincte) avec son effectif : par exemple « Groupe 03 en repos : 350 employés ». L'effectif est celui des employés actifs du groupe ; les absences planifiées (EF-27) sont comptées à part.
+EF-112
+Chaque jour affiche un bandeau d'effectifs : nuit N1, jour N2, soir N3, repos N4, dont la somme égale l'effectif actif total. Les filtres région, wilaya, daïra, commune et groupe (EF-109) s'appliquent à ces effectifs, y compris au repos.
+EF-113
+La projection mensuelle affiche, pour chaque jour, les effectifs nuit, jour, soir et repos (groupe concerné et nombre d'employés). La synthèse du mois donne l'effectif moyen en repos par jour et le nombre de jours de repos par groupe. Les employés en repos ne reçoivent aucune ligne et ne sont jamais comptés parmi les non-ramassés.
+EF-114
+Contrôle de cohérence : alerte si un jour comporte un shift sans groupe ou avec deux groupes, ou un nombre de groupes en repos différent de 1. Un planning collé depuis un tableur (date, jour, groupes 01 à 04) peut être importé et comparé au calcul par cycle, avec la liste des écarts.
+EF-115
+Le poste de nuit d'une date D commence à 23:45 le soir de D-1 et se termine à 07:45 le matin de D. Le bus aller arrive au site à 23:45 au plus tard (heure paramétrable) ; le bus retour part à 07:45. En projection, les employés de nuit de la date D sont transportés le soir de D-1, y compris le groupe affiché en repos ce jour-là, qui prend le poste le soir même ; l'effectif en repos (EF-111) suit le planning, la ligne de nuit du soir tient compte de ces employés.
+4.2.9 Statistiques
+Réf.
+Exigence
+EF-80
+Périodes : jour, 7 jours, 30 jours, mois, tout, plage personnalisée.
+EF-81
+Cartes de synthèse : effectif, couverture GPS, bus, collectes.
+EF-82
+Graphiques : tendance des collectes, effectifs par wilaya, couverture GPS, top 10 repères, remplissage par ligne, distribution des durées de trajet, distribution des distances de marche.
+EF-83
+Indicateurs de performance des lignes (voir §10) avec évolution entre scénarios.
+EF-84
+Alertes : employés sans GPS, collectes à valider, repères surchargés, lignes sous-remplies.
+4.2.10 Paramètres
+Paramètre
+Détail
+Site
+Nom, latitude, longitude, portes d'entrée éventuelles
+Zone géographique
+Polygones par wilaya
+Optimisation
+Capacité par défaut, durée maximale, vitesse, détour, durée d'arrêt, stratégie, fournisseur de routage
+Tranches
+Heures d'arrivée et de départ
+Collecte
+Seuil de précision GPS, second facteur, limites de débit
+Conservation
+Durées de rétention des collectes et journaux
+Comptes
+Gestion des comptes et rôles (administrateurs)
+Regroupement, relèves et hors ligne
+Nombre minimal d'employés par repère (2), seuil de changement de position (5 km), mode d'optimisation par défaut (ramassage), heures de relève (07:45, 15:45, 23:45), rattachement de la nuit à la veille, durée maximale hors ligne (7 jours)
+Les paramètres sont typés et validés (bornes, unités) et versionnés dans le journal d'audit.
+4.3 Mode hors ligne complet avec synchronisation différée
+L'application reste utilisable sans réseau, notamment sur le terrain où la couverture est irrégulière. Le serveur reste la source de vérité : tout ce qui est fait hors ligne est rejoué et contrôlé à la reconnexion.
+Réf.
+Exigence
+EF-121
+L'application est installable (PWA) et démarre sans réseau après une première connexion. Un indicateur affiche l'état : en ligne, hors ligne, synchronisation en cours, nombre de modifications en attente et date de la dernière synchronisation.
+EF-122
+Lecture hors ligne : employés, repères, véhicules, groupes, planning, effectifs, dernier scénario publié, lignes et feuilles de route sont consultables. Le périmètre téléchargé dépend du rôle et des filtres choisis (par exemple une région).
+EF-123
+Saisie hors ligne : collectes, propositions de correction, création et modification d'employés et de repères, affectations de groupe, ajustements manuels de lignes. Chaque opération est placée dans une file d'attente locale horodatée, avec un identifiant unique pour qu'un renvoi ne crée jamais de doublon.
+EF-124
+Calculs hors ligne : planning, effectifs, groupe en repos, regroupement et optimisation s'exécutent localement (Web Worker). Faute de service de routage, les distances sont estimées (vol d'oiseau × coefficient de détour) ; le résultat est marqué « estimation hors ligne », reste au statut brouillon et ne peut pas être publié avant un recalcul en ligne.
+EF-125
+Synchronisation différée : automatique au retour du réseau, et déclenchable à la main ; envoi par lots, reprise après une coupure, ordre des opérations conservé. Un compte rendu indique les opérations acceptées, rejetées et en conflit.
+EF-126
+Conflits : chaque enregistrement porte une version. Si le serveur a changé entre-temps, les champs modifiés des deux côtés sont présentés dans un écran de résolution (valeur locale, valeur serveur, choix). Une collecte n'est jamais perdue : elle passe au statut à valider. Une proposition de position reste soumise à validation (EF-92).
+EF-127
+Cartes : le GPS de l'appareil fonctionne sans réseau. Les fonds de carte de la zone Oran, Mostaganem et Mascara peuvent être mis en cache dans la limite des conditions d'usage du fournisseur ; sinon la carte est indisponible et la saisie manuelle des coordonnées reste possible.
+EF-128
+Sécurité hors ligne : les données locales sont limitées au périmètre du rôle et chiffrées ; l'application se verrouille après inactivité ; les données sont effacées à la déconnexion et, à distance, au prochain retour réseau si le compte est désactivé ; une durée maximale hors ligne (7 jours, paramétrable) bloque ensuite la saisie. Les droits RLS s'appliquent à la synchronisation : une opération non autorisée est rejetée. La page publique de collecte ne stocke aucune donnée de gestion.
+5. Sécurité et contrôle d'accès
+Réf.
+Exigence
+ENF-01
+RLS activé sur toutes les tables ; politiques testées automatiquement (jeu de tests par rôle).
+ENF-02
+Aucun accès anonyme direct en écriture : la collecte passe par une fonction serveur. Les repères ne sont pas lisibles anonymement, sauf une vue réduite (nom, coordonnées) strictement nécessaire à l'affichage.
+ENF-03
+Les fonctions d'administration vérifient l'identité et le rôle de l'appelant côté serveur ; la clé de service n'est jamais exposée au navigateur.
+ENF-04
+Permissions par rôle : admin (tout), planificateur (données et optimisation, pas de comptes ni de paramètres système), lecteur (lecture seule).
+ENF-05
+Journal d'audit non modifiable pour les actions sensibles.
+ENF-06
+Aucun secret dans le dépôt ; variables d'environnement par environnement ; jeux de test isolés de la production.
+ENF-07
+En-têtes de sécurité, protection contre l'injection et les attaques XSS ; analyse automatique des dépendances.
+ENF-08
+Chiffrement en transit (HTTPS) ; sauvegardes automatiques de la base avec test de restauration.
+5.1 Revue de sécurité : failles identifiées et corrections
+Réf.
+Faille ou risque
+Correction exigée
+ENF-21
+Affichage du point existant à partir du seul badge (EF-90) : un tiers connaissant un numéro de badge pourrait voir où vit un collègue.
+Second facteur obligatoire avant tout affichage ; consultations journalisées ; carte jamais affichée avant la vérification.
+ENF-22
+Énumération de badges (numéros séquentiels de type EMP001) pour découvrir qui est employé.
+Réponses identiques que le badge existe ou non ; limitation de débit par adresse IP et par badge ; blocage temporaire après 5 échecs ; protection anti-robot.
+ENF-23
+Écriture anonyme directe dans les tables de collecte : données falsifiées, saturation.
+Écriture uniquement par fonction serveur qui valide types, bornes et zone ; aucune politique d'écriture anonyme.
+ENF-24
+Injection de formules via les fichiers CSV (cellules commençant par =, +, -, @) à l'import et à l'export.
+Neutralisation à l'export (préfixe), contrôle et nettoyage à l'import.
+ENF-25
+Détournement de positions par de fausses propositions de correction.
+Statut à valider, historique, rôle requis pour valider, journal d'audit (EF-93).
+ENF-26
+Fonctions serveur appelables par des tiers ou avec des entrées malformées.
+Vérification de l'identité et du rôle côté serveur, validation de schéma, CORS limité à l'adresse de l'application, erreurs sans détail interne.
+ENF-27
+Hébergement statique sans en-têtes de sécurité (GitHub Pages ne permet pas de définir des en-têtes HTTP personnalisés) : clickjacking, scripts tiers.
+Politique de sécurité de contenu par balise meta, aucune ressource tierce inutile ; ou hébergement permettant un fichier d'en-têtes (Cloudflare Pages).
+ENF-28
+Confusion sur les clés Supabase.
+La clé publique « anon » peut figurer dans le code, la sécurité reposant sur les politiques RLS ; la clé de service n'est jamais dans le dépôt ; analyse automatique des secrets avant chaque envoi.
+ENF-29
+Compte administrateur compromis.
+Double authentification, durée de session limitée, déconnexion après inactivité, mot de passe robuste.
+ENF-30
+Indisponibilité ou perte de données sur l'offre gratuite (mise en pause après une semaine d'inactivité, pas de sauvegarde quotidienne) ; fuite de coordonnées vers des services de cartes tiers.
+Export complet hebdomadaire stocké hors Supabase et tâche planifiée qui maintient le projet actif ; envoi aux services de cartes des seules coordonnées nécessaires, sans nom ni badge, et respect de leurs conditions d'usage (pas de géocodage en masse).
+6. Architecture fonctionnelle des algorithmes
+6.1 Distances et durées
+1. Source principale : matrice de durées et distances routières (service de routage : OSRM auto-hébergé ou service tiers), calculée par lots pour les couples repères–site et repères–repères pertinents.
+2. Mise en cache : les valeurs sont enregistrées en base (clé : couple de coordonnées arrondies) pour ne pas être recalculées.
+3. Repli : si le service est indisponible, distance à vol d'oiseau (Haversine) × coefficient de détour, divisée par la vitesse moyenne, avec signalement explicite « estimation » dans les résultats.
+4. Marche : distance employé–repère évaluée par le réseau piéton lorsque c'est possible, sinon Haversine.
+6.2 Optimisation des lignes
+Pipeline en quatre étapes, exécuté hors du thread d'interface (Web Worker ou fonction serveur) avec barre de progression et annulation :
+1. Préparation : filtrage (actifs, géolocalisés, présents), regroupement par repère, comptage des effectifs par repère.
+2. Construction : au choix, sweep (tri par angle autour du site) ou savings (Clarke-Wright) ; un repère dont l'effectif dépasse la capacité d'un bus est scindé entre plusieurs véhicules, et non écarté.
+3. Amélioration : 2-opt et Or-opt à l'intérieur d'une ligne, puis échanges d'arrêts entre lignes voisines ; critère de l'objectif choisi (§EF-50).
+4. Horaires : calcul en remontant depuis l'heure d'arrivée, en incluant la durée d'arrêt par repère ; vérification de la durée maximale par employé (durée à bord, et non durée totale de la ligne).
+Le résultat est déterministe : une même entrée et une même graine donnent la même sortie. Les paramètres, la graine et la version de l'algorithme sont enregistrés avec le scénario. Une évolution vers un solveur de tournées (par exemple OR-Tools) est possible sans changer les écrans ; elle reste optionnelle.
+6.3 Lignes aller et retour
+• Par défaut, l'optimisation porte sur le ramassage (aller) : circuits depuis les repères vers le site, avec arrivée imposée à l'heure de relève (07:45, 15:45 ou 23:45).
+• Le retour part du site à l'heure de fin de poste et dépose les employés sortants ; il peut être calculé seul ou couplé à l'aller (§4.2.6.3).
+• Les employés sortants et entrants d'une relève sont des groupes différents : le couplage ne s'applique que là où leurs parcours se recoupent, sinon le bus enchaîne deux circuits distincts.
+• Les bus sont réutilisés d'une relève à l'autre sur la journée de 24 h, sous réserve du temps de rotation et de la pause du chauffeur.
+6.4 Regroupement spatial des repères
+1. Conversion des coordonnées en mètres (projection locale) avant calcul : la v1 utilisait une grille en degrés (marcheMaxM / 111000), ce qui déforme les distances en longitude.
+2. Regroupement par densité (type DBSCAN) puis sélection d'un centre représentatif par grappe (médoïde, plus proche d'une route), en respectant le rayon de marche maximal (700 m par défaut).
+3. Rattachement des points isolés au repère le plus proche ou création d'un repère dédié, selon un seuil de marche paramétrable.
+4. Les repères validés manuellement sont verrouillés et ne sont pas modifiés lors d'un nouveau calcul.
+Règle de regroupement. Un repère n'est créé que si au moins 2 employés se trouvent dans le rayon de marche (EF-95). Un employé isolé n'a pas de repère : il est ramassé à son domicile, premier arrêt de la ligne (EF-96). Les nouveaux repères reçoivent automatiquement commune, daïra, wilaya et région (EF-98).
+6.5 Projection mensuelle optimisée
+1. Pour chaque jour, détermination du poste de chaque groupe, puis des employés présents par tranche.
+2. Empreinte de composition : l'ensemble des employés d'une tranche forme une clé ; les jours ayant la même clé réutilisent le même résultat (le cycle 6×2 se répète tous les 8 jours, donc le nombre de calculs distincts est très inférieur au nombre de jours).
+3. Agrégation des indicateurs et du dimensionnement maximal de flotte (EF-62).
+7. Architecture technique
+7.1 Stack
+Composant
+Technologie
+Frontend
+React + TypeScript + Vite
+Styles et icônes
+Tailwind CSS, Lucide React
+Cartes
+Leaflet ou MapLibre avec fond OpenStreetMap
+Backend
+Supabase (PostgreSQL, Auth, API REST, fonctions serveur)
+Géodonnées
+Extension PostGIS pour les requêtes spatiales (zone, rayon de marche)
+Calculs lourds
+Web Worker côté navigateur ; fonction serveur pour les projections
+Routage
+OSRM ou service équivalent, derrière une couche d'abstraction
+Hébergement
+GitHub Pages (frontend) via GitHub Actions ; Supabase (backend)
+Hors ligne
+PWA (service worker) et base locale chiffrée : lecture, saisie et calculs hors ligne, file d'attente de synchronisation (§4.3)
+7.2 Structure du projet
+src/
+├── App.tsx
+├── types.ts
+├── components/            # GpsMapPicker, LocationFilterBar, tableaux, cartes
+├── lib/
+│   ├── auth.ts, geo.ts, storage.ts, location.ts
+│   ├── routing.ts         # matrice de durées, cache, repli Haversine
+│   ├── optimization/      # construction, amélioration, horaires
+│   ├── projection.ts, clustering.ts, planning.ts
+│   ├── import.ts, export.ts, cleaning.ts
+│   └── workers/           # optimisation et projection hors thread UI
+├── pages/                 # Collecte, Dashboard, Employés, Repères, Véhicules,
+│                          # Lignes, Scénarios, Projection, Planning,
+│                          # Statistiques, Paramètres, Audit
+supabase/
+├── functions/             # collecte, create-first-admin, manage-users, projection
+├── migrations/            # schéma, RLS, index
+└── tests/                 # tests des politiques RLS
+7.3 Modèle de données
+Table
+Contenu
+Points clés
+employees
+Fiche employé
+badge unique ; GPS geography(Point), précision, date de position ; groupe_id, repere_id ; actif, dates d'entrée/sortie
+collectes
+Collectes terrain
+statut (à valider, validée, rejetée), précision, horodatage, source
+absences
+Absences planifiées
+employé, début, fin, motif
+reperes
+Points de rassemblement
+GPS, rayon, type, verrouillé, actif
+vehicules
+Parc
+type, capacité, nombre, couleur, statut, coûts
+indisponibilites_vehicule
+Périodes de maintenance
+véhicule, début, fin
+groupes
+Groupes de travail
+cycle, décalage, date de référence, couleur
+cycles
+Définition des cycles
+séquence de postes en données
+echanges_poste, jours_feries
+Exceptions de planning
+date, groupe, poste
+scenarios
+Paramètres et résultat d'optimisation
+paramètres, graine, version d'algorithme, statut, indicateurs
+lignes
+Lignes d'un scénario
+véhicule, tranche, sens, horaires, distance, durée
+arrets_ligne
+Arrêts d'une ligne
+ordre, repère, heure de passage, effectif
+affectations
+Employé → ligne/arrêt par scénario
+permet de produire les listes nominatives
+matrice_routage
+Cache des durées/distances
+couples de coordonnées, durée, distance, date
+parametres
+Paramètres typés
+clé, valeur, type, bornes
+profiles
+Comptes
+rôle (admin, planificateur, lecteur), statut
+audit_log
+Journal d'audit
+utilisateur, action, objet, date
+wilayas_ref
+Référentiel géographique
+wilayas, daïras, communes
+Règles générales : clés étrangères avec suppression contrôlée, contraintes CHECK (capacité > 0, coordonnées dans les bornes), index sur badge, groupe_id, repere_id et index spatiaux, horodatage created_at / updated_at sur toutes les tables.
+Ajouts au modèle de données (regroupement, résultats, hors ligne)
+• employees : region, mode_ramassage (repere ou domicile), date de dernière validation de la position.
+• reperes : origine (manuel ou genere), statut (a_valider ou valide), commune, daira, wilaya, region, localisation_auto, effectif rattaché.
+• propositions_position : employé, ancienne et nouvelle position, statut, auteur, décideur, dates, motif de rejet.
+• non_ramasses : scénario, employé, groupe, adresse, point de ramassage prévu, raison.
+• planning_instantanes : scénario, date, groupe, poste.
+• projections et projection_jours : mois, scénario source, indicateurs par tranche et par jour, lignes projetées.
+• regions_ref : correspondance région ↔ wilaya, daïra, commune.
+• parametres : min_employes_par_repere (2), seuil de changement de position (5 km), seuil de précision GPS.
+8. Exigences non fonctionnelles
+Réf.
+Exigence
+Cible
+ENF-10
+Volumétrie supportée
+3 000 employés, 300 repères, 40 véhicules
+ENF-11
+Temps de chargement des pages de gestion
+≤ 2 s sur connexion 4G
+ENF-12
+Optimisation d'une tranche (1 000 employés)
+≤ 30 s ; projection mensuelle ≤ 3 min grâce au cache
+ENF-13
+Page de collecte
+utilisable sur smartphone d'entrée de gamme et réseau instable ; poids < 500 Ko
+ENF-14
+Disponibilité
+≥ 99 % en heures ouvrées
+ENF-15
+Compatibilité
+deux dernières versions de Chrome, Edge, Firefox, Safari ; Android 8+ ; iOS 14+
+ENF-16
+Langues
+français ; arabe (écriture de droite à gauche) pour la page de collecte
+ENF-17
+Accessibilité
+contraste, tailles de police, navigation clavier sur l'espace de gestion
+ENF-18
+Qualité de code
+TypeScript strict, tests unitaires des algorithmes (planning, clustering, optimisation), tests de bout en bout du parcours de collecte
+ENF-19
+Intégration continue
+contrôles automatiques (typage, tests, analyse) avant chaque déploiement ; environnements développement / recette / production
+ENF-20
+Supervision
+journalisation des erreurs, alerte en cas d'échec de fonction serveur
+9. Protection des données personnelles
+Les données traitées (adresse, position du domicile, téléphone, poste de travail) sont personnelles et sensibles pour la vie privée. Le traitement doit être conforme à la loi algérienne n° 18-07 relative à la protection des personnes physiques dans le traitement des données à caractère personnel (à faire valider par le service juridique et, le cas échéant, déclarer auprès de l'autorité nationale compétente).
+• Finalité unique : organisation du transport du personnel.
+• Information et consentement affichés sur la page de collecte, avec trace de l'acceptation.
+• Minimisation : seules les données nécessaires sont demandées ; le téléphone est facultatif.
+• Accès limité par rôle ; les lecteurs ne voient pas les coordonnées exactes du domicile, mais seulement le repère rattaché.
+• Conservation : suppression ou anonymisation des positions à la sortie de l'employé (délai à définir) ; purge des collectes archivées.
+• Droits : procédure d'accès, de rectification et de suppression à la demande de l'employé.
+• Jeux de données de test : fictifs, marqués comme tels et jamais mélangés aux données réelles.
+10. Indicateurs de performance des lignes
+Indicateur
+Définition
+Taux de remplissage
+Passagers / capacité, par ligne et en moyenne pondérée
+Kilomètres par passager
+Distance totale des lignes / passagers transportés
+Durée moyenne et maximale à bord
+Par employé, aller et retour
+Distance de marche moyenne et maximale
+Employé → repère
+Nombre de bus utilisés
+Par tranche et par type
+Coût par employé et par jour
+Selon les coûts renseignés (EF-42)
+Taux de non-attribution
+Non-attribués / employés concernés
+Ponctualité théorique
+Marge entre heure d'arrivée calculée et heure cible
+Une situation de référence (lignes actuelles, saisies ou importées) permet de mesurer les gains réels de l'optimisation.
+11. Feuille de route
+Phase
+Contenu
+Statut
+1
+Collecte GPS, import tolérant des coordonnées, nettoyage des données
+Livrée
+2
+Regroupement des repères en points de rassemblement ; règle des 2 employés, localisation automatique et effectifs par shift (§4.2.4.1) à intégrer
+Livrée, compléments à intégrer
+3
+Lignes de ramassage (aller par défaut) : routage, optimisation, non-ramassés, ajustement manuel, enregistrement des scénarios, exports
+À réaliser
+4
+Planning 3×8 avec groupe en repos, effectifs par shift et région, projection mensuelle enregistrée, comparaison de scénarios
+À réaliser
+5
+Option aller-retour couplé, réutilisation des bus, plan de roulement, feuilles de route
+À réaliser
+6
+Correction de position validée, sécurisation de la collecte, rôles, audit, conformité (§9)
+À réaliser
+7
+Mode hors ligne complet avec synchronisation différée (§4.3)
+À planifier
+8
+Statistiques avancées, chatbot d'information des employés, notifications
+À planifier
+Chaque phase se termine par une recette (§12) et un déploiement en environnement de recette avant la production.
+12. Critères de recette
+Domaine
+Critère d'acceptation
+Collecte
+Un badge valide avec son second facteur enregistre une position ; un badge inconnu, une position hors zone ou une précision insuffisante est refusé avec un message clair ; 50 collectes simultanées sont traitées sans perte.
+Import
+Un fichier de 1 000 lignes dont 20 invalides produit 980 imports et un rapport des 20 erreurs.
+Planning
+Le poste de chaque groupe est exact sur 3 cycles complets, y compris au changement d'heure ou de mois.
+Optimisation
+Aucune ligne ne dépasse la capacité ni la durée maximale ; chaque employé attribué figure dans une seule ligne par tranche et par sens ; le résultat est identique pour une même graine.
+Projection
+Les indicateurs d'un mois égalent la somme des calculs journaliers ; un jour répété ne déclenche pas de nouveau calcul.
+Sécurité
+Un utilisateur anonyme ne peut lire aucune donnée de gestion ; un lecteur ne peut rien modifier ; un administrateur ne peut pas supprimer son propre compte.
+Exports
+Les fichiers CSV, XLSX, KML/KMZ et PDF s'ouvrent correctement et contiennent les mêmes lignes que l'écran.
+Performance
+Les cibles ENF-11 à ENF-13 sont atteintes sur le jeu de données de recette.
+Critères de recette complémentaires
+Domaine
+Critère d'acceptation
+Regroupement
+Avec 3 employés isolés, aucun repère n'est créé pour eux ; tout repère généré contient au moins 2 employés ; chaque isolé figure en premier arrêt de sa ligne, marqué ramassage individuel.
+Localisation automatique
+Chaque repère généré a sa commune, sa daïra et sa wilaya sans saisie ; un point hors de toute commune est signalé.
+Effectifs par shift
+Pour une date donnée, nuit + jour + soir + repos égale l'effectif rattaché, pour chaque repère.
+Non ramassés
+Chaque employé listé a son groupe, son adresse, son point de ramassage prévu et sa raison ; leur nombre égale celui du bandeau.
+Sauvegarde
+Après optimisation puis rechargement, le scénario, les lignes, le planning utilisé et la projection sont retrouvés à l'identique.
+Planning
+Les effectifs des vues groupe × shift et région × shift égalent la liste nominative sous chaque filtre.
+Correction de position
+Une proposition ne change pas la fiche avant validation ; après validation, commune, daïra, wilaya sont mises à jour et l'ancienne position est conservée.
+Sécurité
+Sans second facteur, aucune position n'est affichée ; 5 échecs bloquent temporairement le badge.
+Cycle 3×8
+Le calcul par cycle reproduit exactement le planning d'octobre 2026 (§4.2.8.2) ; chaque jour, un groupe occupe chaque shift et un groupe est en repos.
+Aller-retour
+Par défaut, seul le ramassage (aller) est calculé ; avec l'option aller-retour, aucune capacité n'est dépassée à l'aller ni au retour et aucun bus n'est affecté à deux circuits qui se chevauchent.
+Hors ligne
+Une saisie faite hors ligne est synchronisée sans doublon au retour du réseau ; un conflit est présenté pour résolution ; une collecte n'est jamais perdue.
+13. Risques, hypothèses et points à valider
+13.1 Risques
+Risque
+Impact
+Mesure
+Positions GPS erronées ou imprécises
+Lignes irréalistes
+Précision enregistrée, validation, aperçu cartographique
+Service de routage indisponible ou payant
+Calculs dégradés
+Cache, repli Haversine, auto-hébergement possible
+Résistance au changement des employés
+Faible adoption
+Collecte très simple, communication, relances
+Contraintes de voirie non modélisées (arrêts impossibles, ponts)
+Lignes inapplicables
+Statut d'arrêt par repère, ajustement manuel
+Non-conformité aux règles de protection des données
+Risque juridique
+Section §9, validation juridique avant mise en production
+Fuite de données personnelles
+Atteinte à la vie privée
+RLS testé, audit, deux facteurs pour les administrateurs
+13.2 Hypothèses à confirmer avec le métier
+1. Composition exacte du cycle 5×2 (le cycle 6×2 est confirmé par le planning d'octobre 2026, §4.2.8.2).
+2. Durée maximale de trajet : 60 minutes à bord ou durée totale de la ligne.
+3. Disponibilité réelle de la flotte par type de véhicule et par jour.
+4. Existence d'une situation de référence (lignes actuelles) pour mesurer les gains réels.
+5. Prestataire de routage et budget associé.
+6. Langues requises sur la page de collecte.
+Hypothèses complémentaires à confirmer
+• Le seuil de regroupement est de 2 employés (la demande indiquait « é », lu comme 2) ; il reste paramétrable.
+• Un employé isolé est ramassé à son domicile, en premier arrêt de la ligne ; la règle de choix de la ligne (EF-96) reste à confirmer.
+• La définition des régions (groupes de wilayas ou de daïras) est à fournir.
+• Un fichier de limites géographiques des communes, daïras et wilayas est disponible ; sinon la localisation automatique se fait par la commune la plus proche.
+Convention des postes de nuit (confirmée). La nuit d'une date commence le soir de la veille : la nuit du 04/10 commence le soir du 03/10 et se termine le matin du 04/10. Le salarié arrive au site à 23:45 au plus tard, heure de début des 8 heures de travail (EF-115).
+14. Évolutions futures
+• Authentification des employés par badge QR code.
+• Notifications push et messages de rappel (collecte, changement de ligne).
+• Information des employés sur leur ligne et leur heure de départ par chatbot.
+• Suivi GPS temps réel des bus et tableau de bord des bus en circulation.
+• Optimisation multi-objectifs (CO₂, équité des temps de trajet).
+• Application chauffeur avec feuille de route et confirmation des passages.

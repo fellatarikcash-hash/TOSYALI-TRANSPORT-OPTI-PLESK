@@ -1,0 +1,2 @@
+71347e756df33c128750fd7c30dfcdc8676de71723d5d337584ee2a612e79997  transportoptim-v3.8-stable.tar.gz
+53eb8b7312c995bcd31bcd6ba9c20500900b861b85e920d9f5848baf8313e70d  MANIFEST_v3.8-stable.md

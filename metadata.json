@@ -1,0 +1,10 @@
+{
+  "name": "Remix TransportOptim - Tosyali Algérie",
+  "description": "Plateforme d\u0027optimisation du transport du personnel et de planification des tournées pour le site Tosyali Algérie",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
