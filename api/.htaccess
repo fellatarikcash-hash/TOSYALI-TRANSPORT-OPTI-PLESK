@@ -1,0 +1,29 @@
+# Protection des fichiers sensibles et du stockage privé
+<Files "config.php">
+    Require all denied
+</Files>
+
+<Files ".token_secret">
+    Require all denied
+</Files>
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+Options -Indexes
+
+# Transmission de l'en-tête Authorization vers PHP-FPM / FastCGI (Plesk)
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^storage/ - [F,L]
+    RewriteRule ^config\.php$ - [F,L]
+    RewriteRule ^index\.php$ - [L]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ index.php [QSA,L]
+</IfModule>

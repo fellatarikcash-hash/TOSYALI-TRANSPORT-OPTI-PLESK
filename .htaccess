@@ -1,0 +1,10 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Ne pas rediriger les requêtes vers l'API PHP ni les fichiers existants
+    RewriteRule ^api/ - [L]
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+    # Redirection SPA React (Vite)
+    RewriteRule ^ index.html [L]
+</IfModule>

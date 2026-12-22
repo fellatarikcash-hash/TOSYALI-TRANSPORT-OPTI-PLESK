@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "TransportOptim - Tosyali Algérie",
+  "short_name": "Transport",
+  "description": "Optimisation du transport du personnel pour le site sidérurgique Tosyali Algérie",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#0F172A",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
