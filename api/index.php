@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
-if (!function_exists("str_contains")) { function str_contains($h, $n) { return $n === "" || strpos((string)$h, (string)$n) !== false; } }
-if (!function_exists("str_starts_with")) { function str_starts_with($h, $n) { return $n === "" || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0; } }
-if (!function_exists("str_ends_with")) { function str_ends_with($h, $n) { return $n === "" || substr((string)$h, -strlen((string)$n)) === (string)$n; } }
+// Compatibilité PHP 7.4
+if (!function_exists('str_contains')) { function str_contains($h, $n) { return $n === '' || strpos((string)$h, (string)$n) !== false; } }
+if (!function_exists('str_starts_with')) { function str_starts_with($h, $n) { return $n === '' || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0; } }
+if (!function_exists('str_ends_with')) { function str_ends_with($h, $n) { return $n === '' || substr((string)$h, -strlen((string)$n)) === (string)$n; } }
+if (!function_exists('array_is_list')) { function array_is_list(array $a) { if ($a === []) return true; return array_keys($a) === range(0, count($a) - 1); } }
 
 
 /**
@@ -51,14 +53,14 @@ if ($method === 'OPTIONS') {
 // -----------------------------------------------------------------------------
 // 2. UTILITAIRES HTTP, JSON, DATES & SÉCURITÉ
 // -----------------------------------------------------------------------------
-function sendJson(mixed $data, int $status = 200): never
+function sendJson($data, int $status = 200)
 {
     http_response_code($status);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 
-function sendError(string $message, int $status = 400, array $extra = []): never
+function sendError(string $message, int $status = 400, array $extra = [])
 {
     sendJson(array_merge(['ok' => false, 'error' => $message], $extra), $status);
 }
@@ -73,7 +75,7 @@ function getRequestBody(): array
     return is_array($decoded) ? $decoded : [];
 }
 
-function toMysqlDatetime(mixed $val): ?string
+function toMysqlDatetime($val): ?string
 {
     if ($val === null || $val === '') {
         return null;
@@ -88,7 +90,7 @@ function toMysqlDatetime(mixed $val): ?string
     return null;
 }
 
-function toMysqlDate(mixed $val): ?string
+function toMysqlDate($val): ?string
 {
     if ($val === null || $val === '') {
         return null;
@@ -97,7 +99,7 @@ function toMysqlDate(mixed $val): ?string
     return preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) ? $s : null;
 }
 
-function toJsonString(mixed $val, string $fallback = '{}'): string
+function toJsonString($val, string $fallback = '{}'): string
 {
     if (is_string($val)) {
         json_decode($val, true);
@@ -109,7 +111,7 @@ function toJsonString(mixed $val, string $fallback = '{}'): string
     return $encoded === false ? $fallback : $encoded;
 }
 
-function decodeJsonColumn(mixed $val, mixed $fallback = null)
+function decodeJsonColumn($val, $fallback = null)
 {
     if (is_array($val) || is_object($val)) {
         return $val;

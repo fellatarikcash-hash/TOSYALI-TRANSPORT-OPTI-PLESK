@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
-if (!function_exists("str_contains")) { function str_contains($h, $n) { return $n === "" || strpos((string)$h, (string)$n) !== false; } }
-if (!function_exists("str_starts_with")) { function str_starts_with($h, $n) { return $n === "" || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0; } }
-if (!function_exists("str_ends_with")) { function str_ends_with($h, $n) { return $n === "" || substr((string)$h, -strlen((string)$n)) === (string)$n; } }
+// Compatibilité PHP 7.4
+if (!function_exists('str_contains')) { function str_contains($h, $n) { return $n === '' || strpos((string)$h, (string)$n) !== false; } }
+if (!function_exists('str_starts_with')) { function str_starts_with($h, $n) { return $n === '' || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0; } }
+if (!function_exists('str_ends_with')) { function str_ends_with($h, $n) { return $n === '' || substr((string)$h, -strlen((string)$n)) === (string)$n; } }
+if (!function_exists('array_is_list')) { function array_is_list(array $a) { if ($a === []) return true; return array_keys($a) === range(0, count($a) - 1); } }
 
 
 /**
