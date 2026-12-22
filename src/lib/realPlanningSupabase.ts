@@ -36,7 +36,8 @@ function normalizePosteReelRecord(raw: unknown): PosteReel {
 
 export const PLANNING_REEL_MIGRATION_SQL = planningReelMigrationSql;
 export const PLANNING_REEL_STORAGE_BUCKET = 'planning-reel';
-export const PLANNING_REEL_CHUNK_SIZE = 500;
+// Lots de 100 (~701 clés JSON max) pour respecter la limite ModSecurity Plesk (1000 clés/requête)
+export const PLANNING_REEL_CHUNK_SIZE = 100;
 
 function mapImportRow(row: any): PlanningReelImport {
   return {
@@ -262,17 +263,26 @@ export async function replacePlanningReelRejetsChunked(
   rejects: PlanningReelRejet[]
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await apiFetch(`/planning-reel/imports/${encodeURIComponent(importId)}/rejets`, {
-      method: 'PUT',
-      body: {
-        rejects: rejects.map((r) => ({
-          numero_ligne: r.numeroLigne,
-          matricule_brut: r.matriculeBrut,
-          motif: r.motif,
-          valeur_brute: r.valeurBrute,
-        })),
-      },
-    });
+    const endpoint = `/planning-reel/imports/${encodeURIComponent(importId)}/rejets`;
+    const mapped = rejects.map((r) => ({
+      numero_ligne: r.numeroLigne,
+      matricule_brut: r.matriculeBrut,
+      motif: r.motif,
+      valeur_brute: r.valeurBrute,
+    }));
+    // Lots de 150 (~752 clés JSON max) pour respecter la limite ModSecurity Plesk (1000 clés/requête)
+    const chunkSize = 150;
+    if (mapped.length === 0) {
+      await apiFetch(endpoint, { method: 'PUT', body: { rejects: [], append: false } });
+      return { success: true };
+    }
+    for (let i = 0; i < mapped.length; i += chunkSize) {
+      const slice = mapped.slice(i, i + chunkSize);
+      await apiFetch(endpoint, {
+        method: 'PUT',
+        body: { rejects: slice, append: i > 0 },
+      });
+    }
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Erreur écriture des rejets' };
@@ -535,7 +545,11 @@ export async function saveCachedPlanningAnalysis(
   try {
     await apiFetch(`/planning-reel/imports/${encodeURIComponent(importId)}/analyses`, {
       method: 'POST',
-      body: { parametres, synthese },
+      body: {
+        // Champs JSON sérialisés en chaîne (2 clés JSON au total, < limite ModSecurity 1000 clés)
+        parametres: JSON.stringify(parametres || {}),
+        synthese: JSON.stringify(synthese || {}),
+      },
     });
     return { success: true };
   } catch (err: any) {

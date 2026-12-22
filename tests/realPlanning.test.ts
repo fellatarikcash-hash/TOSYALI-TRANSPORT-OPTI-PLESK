@@ -1373,13 +1373,24 @@ describe('Résilience upsert non_ramasses (déduplication clé métier & anti no
 
       const resOk = await persistScenarioNonRamasses(scenario);
       expect(resOk.success).toBe(true);
-      expect(calls).toHaveLength(1);
+      expect(calls).toHaveLength(3);
       expect(calls[0].url).toContain('/scenarios');
       expect(calls[0].init?.method).toBe('POST');
-      const sentBody = JSON.parse(String(calls[0].init?.body || '{}'));
-      expect(sentBody.scenario.id).toBe('SC-CR-1');
-      expect(sentBody.nonRamasses).toHaveLength(1);
-      expect(sentBody.nonRamasses[0]).toMatchObject({
+      const headerBody = JSON.parse(String(calls[0].init?.body || '{}'));
+      expect(headerBody.scenario.id).toBe('SC-CR-1');
+      expect(headerBody.clearChildren).toBe(false);
+      expect(headerBody.lignes).toHaveLength(0);
+      expect(headerBody.nonRamasses).toHaveLength(0);
+
+      expect(calls[1].url).toContain('/scenarios/SC-CR-1/lignes');
+      expect(calls[1].init?.method).toBe('POST');
+
+      expect(calls[2].url).toContain('/scenarios/SC-CR-1/non-ramasses');
+      expect(calls[2].init?.method).toBe('POST');
+      const nrBody = JSON.parse(String(calls[2].init?.body || '{}'));
+      expect(nrBody.append).toBe(false);
+      expect(nrBody.items).toHaveLength(1);
+      expect(nrBody.items[0]).toMatchObject({
         matricule: 'EMP-0001',
         nom: 'Ali Ben',
         action_suggeree: 'Revalider GPS',

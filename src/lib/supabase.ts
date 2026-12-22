@@ -782,8 +782,20 @@ export async function deleteEmployeesBulkInSupabase(
           .filter((v) => v > 0)
       )
     );
-    const res = await apiFetch('/employes/bulk-delete', { method: 'POST', body: { badges, ids } });
-    return { success: true, count: Number(res?.count ?? 0) };
+    // Lots de 250 pour respecter la limite ModSecurity Plesk (1000 clés JSON/requête)
+    const chunkSize = 250;
+    let count = 0;
+    for (let i = 0; i < badges.length; i += chunkSize) {
+      const slice = badges.slice(i, i + chunkSize);
+      const res = await apiFetch('/employes/bulk-delete', { method: 'POST', body: { badges: slice, ids: [] } });
+      count += Number(res?.count ?? 0);
+    }
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const slice = ids.slice(i, i + chunkSize);
+      const res = await apiFetch('/employes/bulk-delete', { method: 'POST', body: { badges: [], ids: slice } });
+      count += Number(res?.count ?? 0);
+    }
+    return { success: true, count };
   } catch (err: any) {
     return { success: false, count: 0, error: err?.message || 'Erreur suppression groupée API PHP' };
   }
@@ -837,8 +849,13 @@ export async function batchUpdateEmployeesGpsInSupabase(
       gps_niveau: u.gps_niveau ?? u.gpsNiveau,
       gps_revalidation_requise: u.gps_revalidation_requise ?? u.gpsRevalidationRequise,
     }));
-    const res = await apiFetch('/employes/batch-gps', { method: 'POST', body: { items } });
-    const count = Number(res?.updatedCount ?? res?.count ?? 0);
+    const chunkSize = 50;
+    let count = 0;
+    for (let i = 0; i < items.length; i += chunkSize) {
+      const slice = items.slice(i, i + chunkSize);
+      const res = await apiFetch('/employes/batch-gps', { method: 'POST', body: { items: slice } });
+      count += Number(res?.updatedCount ?? res?.count ?? slice.length);
+    }
     return { success: true, count, updatedCount: count };
   } catch (err: any) {
     return { success: false, count: 0, updatedCount: 0, error: err?.message || 'Erreur mise à jour GPS API PHP' };
@@ -856,7 +873,8 @@ export async function batchUpsertEmployeesInSupabase(
 ): Promise<{ success: boolean; count: number; error?: string }> {
   try {
     if (!employees || employees.length === 0) return { success: true, count: 0 };
-    const chunkSize = 200;
+    // Lots de 25 (~650 clés JSON max) pour respecter la limite ModSecurity Plesk (1000 clés/requête)
+    const chunkSize = 25;
     let processed = 0;
     for (let i = 0; i < employees.length; i += chunkSize) {
       const slice = employees.slice(i, i + chunkSize);
@@ -946,8 +964,15 @@ export async function detachEmployeesFromReperesInSupabase(
 ): Promise<{ success: boolean; count: number; error?: string }> {
   try {
     if (!repereIds.length) return { success: true, count: 0 };
-    const res = await apiFetch('/employes/detach-reperes', { method: 'POST', body: { repereIds } });
-    return { success: true, count: Number(res?.count ?? 0) };
+    // Lots de 250 pour respecter la limite ModSecurity Plesk (1000 clés JSON/requête)
+    const chunkSize = 250;
+    let count = 0;
+    for (let i = 0; i < repereIds.length; i += chunkSize) {
+      const slice = repereIds.slice(i, i + chunkSize);
+      const res = await apiFetch('/employes/detach-reperes', { method: 'POST', body: { repereIds: slice } });
+      count += Number(res?.count ?? 0);
+    }
+    return { success: true, count };
   } catch (err: any) {
     return { success: false, count: 0, error: err?.message || 'Erreur détachement repères API PHP' };
   }
@@ -958,12 +983,19 @@ export async function batchUpsertReperesInSupabase(
 ): Promise<{ success: boolean; count: number; updatedCount?: number; insertedCount?: number; error?: string }> {
   try {
     if (!reperes.length) return { success: true, count: 0, updatedCount: 0, insertedCount: 0 };
-    const res = await apiFetch('/points-ramassage/batch-upsert', {
-      method: 'POST',
-      body: { items: reperes.map(serializeReperePayload) },
-    });
-    const insertedCount = Number(res?.inserted ?? 0);
-    const updatedCount = Number(res?.updated ?? 0);
+    // Lots de 35 (~740 clés JSON max) pour respecter la limite ModSecurity Plesk (1000 clés/requête)
+    const chunkSize = 35;
+    let insertedCount = 0;
+    let updatedCount = 0;
+    for (let i = 0; i < reperes.length; i += chunkSize) {
+      const slice = reperes.slice(i, i + chunkSize);
+      const res = await apiFetch('/points-ramassage/batch-upsert', {
+        method: 'POST',
+        body: { items: slice.map(serializeReperePayload) },
+      });
+      insertedCount += Number(res?.inserted ?? 0);
+      updatedCount += Number(res?.updated ?? 0);
+    }
     return { success: true, count: insertedCount + updatedCount, insertedCount, updatedCount };
   } catch (err: any) {
     return { success: false, count: 0, error: err?.message || 'Erreur batch upsert repères API PHP' };
@@ -992,8 +1024,19 @@ export async function syncLignesToSupabase(lignes: LigneOptimisee[]): Promise<{ 
       heure_arrivee: l.heureArriveeSite || '07:45',
       taux_remplissage_pct: Number(l.tauxRemplissagePct || 0),
     }));
-    const res = await apiFetch('/lignes/sync', { method: 'POST', body: { items } });
-    return { count: Number(res?.count ?? items.length) };
+    // Lots de 70 (~702 clés JSON max) pour respecter la limite ModSecurity Plesk (1000 clés/requête)
+    const chunkSize = 70;
+    if (items.length === 0) {
+      const res = await apiFetch('/lignes/sync', { method: 'POST', body: { items: [], append: false } });
+      return { count: Number(res?.count ?? 0) };
+    }
+    let total = 0;
+    for (let i = 0; i < items.length; i += chunkSize) {
+      const slice = items.slice(i, i + chunkSize);
+      const res = await apiFetch('/lignes/sync', { method: 'POST', body: { items: slice, append: i > 0 } });
+      total += Number(res?.count ?? slice.length);
+    }
+    return { count: total };
   } catch (err: any) {
     return { count: 0, error: err?.message || 'Erreur synchronisation lignes API PHP' };
   }
@@ -1295,21 +1338,67 @@ export async function saveScenarioToSupabase(
       statut: scenario.statut || 'brouillon',
       type_scenario: scenario.typeScenario || 'standard',
       import_planning_id: scenario.importPlanningId || null,
-      parametres: scenario.parametres || {},
-      indicateurs: scenario.indicateurs || {},
-      instantan_planning: scenario.instantanPlanning || {},
+      // Champs JSON sérialisés en chaîne pour éviter de dépasser la limite ModSecurity (1000 clés JSON)
+      parametres: JSON.stringify(scenario.parametres || {}),
+      indicateurs: JSON.stringify(scenario.indicateurs || {}),
+      instantan_planning: JSON.stringify(scenario.instantanPlanning || {}),
       version: nextVersion,
       cree_par: creePar || scenario.auteur || 'Planificateur',
       cree_le: scenario.dateCalcul || new Date().toISOString(),
     };
+    const scenarioIdEnc = encodeURIComponent(scenario.id);
     await apiFetch('/scenarios', {
       method: 'POST',
       body: {
         scenario: scenarioPayload,
-        lignes: buildLignesOptimiseesPayloads(scenario),
-        nonRamasses: buildNonRamassesPayloads(scenario),
+        clearChildren: false,
+        lignes: [],
+        nonRamasses: [],
       },
     });
+
+    const lignesPayloads = buildLignesOptimiseesPayloads(scenario).map((l) => ({
+      ...l,
+      arrets: JSON.stringify(l.arrets || []),
+      polyline_coords: JSON.stringify(l.polyline_coords || []),
+      metadata: JSON.stringify(l.metadata || {}),
+    }));
+    const ligneChunkSize = 30;
+    if (lignesPayloads.length === 0) {
+      await apiFetch(`/scenarios/${scenarioIdEnc}/lignes`, {
+        method: 'POST',
+        body: { items: [], append: false },
+      });
+    } else {
+      for (let i = 0; i < lignesPayloads.length; i += ligneChunkSize) {
+        const slice = lignesPayloads.slice(i, i + ligneChunkSize);
+        await apiFetch(`/scenarios/${scenarioIdEnc}/lignes`, {
+          method: 'POST',
+          body: { items: slice, append: i > 0 },
+        });
+      }
+    }
+
+    const nrPayloads = buildNonRamassesPayloads(scenario).map((nr) => ({
+      ...nr,
+      gps: nr.gps !== null && nr.gps !== undefined ? JSON.stringify(nr.gps) : null,
+    }));
+    const nrChunkSize = 45;
+    if (nrPayloads.length === 0) {
+      await apiFetch(`/scenarios/${scenarioIdEnc}/non-ramasses`, {
+        method: 'POST',
+        body: { items: [], append: false },
+      });
+    } else {
+      for (let i = 0; i < nrPayloads.length; i += nrChunkSize) {
+        const slice = nrPayloads.slice(i, i + nrChunkSize);
+        await apiFetch(`/scenarios/${scenarioIdEnc}/non-ramasses`, {
+          method: 'POST',
+          body: { items: slice, append: i > 0 },
+        });
+      }
+    }
+
     return { success: true, data: { ...scenario, version: nextVersion } };
   } catch (err: any) {
     return {
@@ -1371,9 +1460,10 @@ export async function saveProjectionToSupabase(
         id: projection.id,
         mois: projection.mois,
         scenario_source_id: projection.scenarioSourceId || null,
-        parametres: projection.parametres || {},
-        synthese: projection.synthese || {},
-        detail_jours: projection.jours || [],
+        // Champs JSON sérialisés en chaîne (9 clés JSON au total, < limite ModSecurity 1000 clés)
+        parametres: JSON.stringify(projection.parametres || {}),
+        synthese: JSON.stringify(projection.synthese || {}),
+        detail_jours: JSON.stringify(projection.jours || []),
         version: nextVersion,
         cree_par: creePar || projection.auteur || 'Planificateur',
       },
@@ -1527,8 +1617,35 @@ export async function syncVehiculesToSupabase(vehicules: Vehicule[]): Promise<{ 
       cout_km_dzd: v.coutKmDzd ?? 85,
       cout_fixe_jour_dzd: v.coutFixeJourDzd ?? 2000,
     }));
-    const res = await apiFetch('/vehicules/sync', { method: 'POST', body: { items } });
-    return { success: true, count: Number(res?.count ?? items.length) };
+    // Lots de 60 (~784 clés JSON max) pour respecter la limite ModSecurity Plesk (1000 clés/requête)
+    const chunkSize = 60;
+    if (items.length <= chunkSize) {
+      const res = await apiFetch('/vehicules/sync', {
+        method: 'POST',
+        body: { items, append: false, prune: items.length > 0 },
+      });
+      return { success: true, count: Number(res?.count ?? items.length) };
+    }
+    let total = 0;
+    let startedAt: string | undefined;
+    for (let i = 0; i < items.length; i += chunkSize) {
+      const slice = items.slice(i, i + chunkSize);
+      const isLast = i + chunkSize >= items.length;
+      const res = await apiFetch<{ count?: number; startedAt?: string }>('/vehicules/sync', {
+        method: 'POST',
+        body: {
+          items: slice,
+          append: i > 0,
+          prune: false,
+          ...(isLast && startedAt ? { pruneBefore: startedAt } : {}),
+        },
+      });
+      if (i === 0 && res?.startedAt) {
+        startedAt = res.startedAt;
+      }
+      total += Number(res?.count ?? slice.length);
+    }
+    return { success: true, count: total };
   } catch (err: any) {
     return { success: false, count: 0, error: err?.message };
   }
@@ -1665,7 +1782,11 @@ export async function saveAppSettingToSupabase(
   try {
     await apiFetch('/settings', {
       method: 'POST',
-      body: { cle, valeur, modifie_par: modifiePar },
+      body: {
+        cle,
+        valeur: JSON.stringify(valeur === undefined ? null : valeur),
+        modifie_par: modifiePar,
+      },
     });
     return { success: true };
   } catch (err: any) {

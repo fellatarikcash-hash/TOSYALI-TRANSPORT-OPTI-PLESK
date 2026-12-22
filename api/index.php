@@ -1639,7 +1639,12 @@ try {
 
     if ($route === '/vehicules/sync' && $method === 'POST') {
         requireAuth(['admin', 'planificateur']);
-        $items = getRequestBody()['items'] ?? [];
+        $b = getRequestBody();
+        $items = is_array($b['items'] ?? null) ? $b['items'] : [];
+        $append = !empty($b['append']);
+        $prune = array_key_exists('prune', $b) ? (bool)$b['prune'] : !$append;
+        $pruneBefore = toMysqlDatetime($b['pruneBefore'] ?? null);
+        $serverStartedAt = (string)($pdo->query('SELECT UTC_TIMESTAMP()')->fetchColumn() ?: gmdate('Y-m-d H:i:s'));
         $pdo->beginTransaction();
         try {
             $keepIds = [];
@@ -1674,13 +1679,16 @@ try {
                     (float)($v['cout_fixe_jour_dzd'] ?? 2000),
                 ]);
             }
-            if (!empty($keepIds)) {
+            if ($pruneBefore !== null) {
+                $del = $pdo->prepare('DELETE FROM `vehicules` WHERE `updated_at` < ?');
+                $del->execute([$pruneBefore]);
+            } elseif ($prune && !$append && !empty($keepIds)) {
                 $ph = implode(',', array_fill(0, count($keepIds), '?'));
                 $del = $pdo->prepare("DELETE FROM `vehicules` WHERE `id` NOT IN ($ph)");
                 $del->execute($keepIds);
             }
             $pdo->commit();
-            sendJson(['ok' => true, 'count' => count($keepIds)]);
+            sendJson(['ok' => true, 'count' => count($keepIds), 'startedAt' => $serverStartedAt]);
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -1819,12 +1827,125 @@ try {
         }
     }
 
+    if (($segments[0] ?? '') === 'scenarios' && count($segments) === 3 && $method === 'POST') {
+        $scenarioId = urldecode($segments[1]);
+        $sub = $segments[2];
+        if ($sub === 'lignes') {
+            requireAuth(['admin', 'planificateur']);
+            $b = getRequestBody();
+            $items = is_array($b['items'] ?? null) ? $b['items'] : [];
+            $append = !empty($b['append']);
+            if ($scenarioId === '') {
+                sendError('Identifiant de scénario requis.', 400);
+            }
+            $pdo->beginTransaction();
+            try {
+                if (!$append) {
+                    $pdo->prepare('DELETE FROM `lignes_optimisees` WHERE `scenario_id` = ?')->execute([$scenarioId]);
+                }
+                if (!empty($items)) {
+                    $insL = $pdo->prepare(
+                        'INSERT INTO `lignes_optimisees`
+                         (`id`, `scenario_id`, `shift`, `numero`, `nom`, `vehicule_id`, `nom_vehicule`, `type_vehicule`,
+                          `capacite_max`, `sens`, `heure_depart`, `heure_arrivee_site`, `passagers_total`, `couleur_trace`,
+                          `arrets`, `polyline_coords`, `distance_km`, `duree_min`, `taux_remplissage`, `cout_dzd`, `metadata`)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    );
+                    foreach ($items as $l) {
+                        $insL->execute([
+                            (string)$l['id'],
+                            $scenarioId,
+                            (string)($l['shift'] ?? 'JOUR'),
+                            (int)($l['numero'] ?? 1),
+                            $l['nom'] ?? null,
+                            $l['vehicule_id'] ?? null,
+                            $l['nom_vehicule'] ?? null,
+                            $l['type_vehicule'] ?? null,
+                            (int)($l['capacite_max'] ?? 29),
+                            (string)($l['sens'] ?? 'aller'),
+                            $l['heure_depart'] ?? null,
+                            $l['heure_arrivee_site'] ?? null,
+                            (int)($l['passagers_total'] ?? 0),
+                            $l['couleur_trace'] ?? null,
+                            toJsonString($l['arrets'] ?? [], '[]'),
+                            toJsonString($l['polyline_coords'] ?? [], '[]'),
+                            (float)($l['distance_km'] ?? 0),
+                            (int)($l['duree_min'] ?? 0),
+                            (float)($l['taux_remplissage'] ?? 0),
+                            (float)($l['cout_dzd'] ?? 0),
+                            toJsonString($l['metadata'] ?? [], '{}'),
+                        ]);
+                    }
+                }
+                $pdo->commit();
+                sendJson(['ok' => true, 'count' => count($items)]);
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                error_log('[TransportOptim API scenarios/lignes] ' . $e->getMessage());
+                sendError('Erreur lors de l’enregistrement des lignes du scénario.', 500);
+            }
+        }
+        if ($sub === 'non-ramasses') {
+            requireAuth(['admin', 'planificateur']);
+            $b = getRequestBody();
+            $items = is_array($b['items'] ?? null) ? $b['items'] : [];
+            $append = !empty($b['append']);
+            if ($scenarioId === '') {
+                sendError('Identifiant de scénario requis.', 400);
+            }
+            $pdo->beginTransaction();
+            try {
+                if (!$append) {
+                    $pdo->prepare('DELETE FROM `non_ramasses` WHERE `scenario_id` = ?')->execute([$scenarioId]);
+                }
+                if (!empty($items)) {
+                    $insNR = $pdo->prepare(
+                        'INSERT IGNORE INTO `non_ramasses`
+                         (`id`, `scenario_id`, `employee_id`, `matricule`, `nom`, `groupe`, `shift`, `adresse`,
+                          `commune`, `daira`, `wilaya`, `repere_id`, `motif`, `action_suggeree`, `gps`)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    );
+                    foreach ($items as $nr) {
+                        $insNR->execute([
+                            (string)$nr['id'],
+                            $scenarioId,
+                            $nr['employee_id'] ?? null,
+                            (string)($nr['matricule'] ?? ''),
+                            $nr['nom'] ?? null,
+                            $nr['groupe'] ?? null,
+                            (string)($nr['shift'] ?? 'JOUR'),
+                            $nr['adresse'] ?? null,
+                            $nr['commune'] ?? null,
+                            $nr['daira'] ?? null,
+                            $nr['wilaya'] ?? null,
+                            (string)($nr['repere_id'] ?? ''),
+                            (string)($nr['motif'] ?? 'capacite'),
+                            $nr['action_suggeree'] ?? null,
+                            isset($nr['gps']) && $nr['gps'] !== null ? toJsonString($nr['gps'], 'null') : null,
+                        ]);
+                    }
+                }
+                $pdo->commit();
+                sendJson(['ok' => true, 'count' => count($items)]);
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                error_log('[TransportOptim API scenarios/non-ramasses] ' . $e->getMessage());
+                sendError('Erreur lors de l’enregistrement des non-ramassés du scénario.', 500);
+            }
+        }
+    }
+
     if ($route === '/scenarios' && $method === 'POST') {
         requireAuth(['admin', 'planificateur']);
         $b = getRequestBody();
         $sc = $b['scenario'] ?? null;
         $lignes = is_array($b['lignes'] ?? null) ? $b['lignes'] : [];
         $nonRamasses = is_array($b['nonRamasses'] ?? null) ? $b['nonRamasses'] : [];
+        $clearChildren = array_key_exists('clearChildren', $b) ? (bool)$b['clearChildren'] : true;
         if (!is_array($sc) || empty($sc['id'])) {
             sendError('Objet scenario avec id requis.', 400);
         }
@@ -1860,7 +1981,9 @@ try {
                 toMysqlDatetime($sc['cree_le'] ?? null) ?? gmdate('Y-m-d H:i:s'),
             ]);
 
-            $pdo->prepare('DELETE FROM `lignes_optimisees` WHERE `scenario_id` = ?')->execute([(string)$sc['id']]);
+            if ($clearChildren || !empty($lignes)) {
+                $pdo->prepare('DELETE FROM `lignes_optimisees` WHERE `scenario_id` = ?')->execute([(string)$sc['id']]);
+            }
             if (!empty($lignes)) {
                 $insL = $pdo->prepare(
                     'INSERT INTO `lignes_optimisees`
@@ -1896,7 +2019,9 @@ try {
                 }
             }
 
-            $pdo->prepare('DELETE FROM `non_ramasses` WHERE `scenario_id` = ?')->execute([(string)$sc['id']]);
+            if ($clearChildren || !empty($nonRamasses)) {
+                $pdo->prepare('DELETE FROM `non_ramasses` WHERE `scenario_id` = ?')->execute([(string)$sc['id']]);
+            }
             if (!empty($nonRamasses)) {
                 $insNR = $pdo->prepare(
                     'INSERT IGNORE INTO `non_ramasses`
@@ -1952,10 +2077,14 @@ try {
 
     if ($route === '/lignes/sync' && $method === 'POST') {
         requireAuth(['admin', 'planificateur']);
-        $items = getRequestBody()['items'] ?? [];
+        $b = getRequestBody();
+        $items = is_array($b['items'] ?? null) ? $b['items'] : [];
+        $append = !empty($b['append']);
         $pdo->beginTransaction();
         try {
-            $pdo->exec('DELETE FROM `lignes`');
+            if (!$append) {
+                $pdo->exec('DELETE FROM `lignes`');
+            }
             $ins = $pdo->prepare(
                 'INSERT INTO `lignes` (`nom_ligne`, `distance_km`, `scenario_id`, `tranche`, `sens`, `duree_min`, `passagers_total`, `heure_depart`, `heure_arrivee`, `taux_remplissage_pct`)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -2483,10 +2612,14 @@ try {
             }
             if ($method === 'PUT' || $method === 'POST') {
                 requireAuth(['admin', 'planificateur']);
-                $rejects = getRequestBody()['rejects'] ?? [];
+                $b = getRequestBody();
+                $rejects = is_array($b['rejects'] ?? null) ? $b['rejects'] : [];
+                $append = !empty($b['append']);
                 $pdo->beginTransaction();
                 try {
-                    $pdo->prepare('DELETE FROM `plannings_reels_rejets` WHERE `import_id` = ?')->execute([$importId]);
+                    if (!$append) {
+                        $pdo->prepare('DELETE FROM `plannings_reels_rejets` WHERE `import_id` = ?')->execute([$importId]);
+                    }
                     $ins = $pdo->prepare(
                         'INSERT INTO `plannings_reels_rejets` (`import_id`, `numero_ligne`, `matricule_brut`, `motif`, `valeur_brute`)
                          VALUES (?, ?, ?, ?, ?)'
@@ -2548,7 +2681,10 @@ try {
             if ($method === 'POST') {
                 requireAuth(['admin', 'planificateur']);
                 $b = getRequestBody();
-                $parametres = is_array($b['parametres'] ?? null) ? $b['parametres'] : [];
+                $parametres = decodeJsonColumn($b['parametres'] ?? null, []);
+                if (!is_array($parametres)) {
+                    $parametres = [];
+                }
                 $synthese = $b['synthese'] ?? [];
                 $pDebut = $parametres['periodeDebut'] ?? null;
                 $pFin = $parametres['periodeFin'] ?? null;
