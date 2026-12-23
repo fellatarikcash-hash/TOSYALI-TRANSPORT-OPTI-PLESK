@@ -1051,6 +1051,134 @@ try {
         sendJson(['ok' => true, 'id' => $id], 201);
     }
 
+    if ($route === '/public/collect' && $method === 'POST') {
+        $b = getRequestBody();
+        $badge = trim((string)($b['matricule'] ?? ($b['badge'] ?? '')));
+        $lat = isset($b['latitude']) && $b['latitude'] !== '' && is_numeric($b['latitude']) ? (float)$b['latitude'] : NAN;
+        $lng = isset($b['longitude']) && $b['longitude'] !== '' && is_numeric($b['longitude']) ? (float)$b['longitude'] : NAN;
+        if ($badge === '' || !is_finite($lat) || !is_finite($lng)) {
+            sendError('Matricule et coordonnées GPS valides requis.', 400);
+        }
+        if ($lat < 18.0 || $lat > 38.0 || $lng < -9.0 || $lng > 13.0) {
+            sendError('Coordonnées GPS hors périmètre autorisé (Algérie).', 400);
+        }
+        $emp = findEmployeeByBadgeStmt($pdo, $badge);
+        if (!$emp) {
+            sendError('Matricule introuvable dans la base du personnel.', 404);
+        }
+        if (isset($emp['statut']) && strtolower(trim((string)$emp['statut'])) === 'inactif') {
+            sendError('Employé inactif : mise à jour non autorisée depuis le portail public.', 403);
+        }
+        $storedYear = $emp['annee_naissance'] !== null ? (int)$emp['annee_naissance'] : null;
+        if ($storedYear === null) {
+            sendError('Année de naissance absente en base : vérifiez auprès de votre service RH.', 403);
+        }
+        $rawYear = array_key_exists('annee_naissance', $b) ? $b['annee_naissance'] : ($b['birthYear'] ?? null);
+        if ($rawYear === null || $rawYear === '' || !is_numeric($rawYear) || (int)$rawYear !== $storedYear) {
+            sendError('Année de naissance incorrecte pour ce matricule.', 403);
+        }
+
+        $allowedModes = ['repere', 'domicile'];
+        $rawMode = isset($b['mode_ramassage']) ? trim((string)$b['mode_ramassage']) : (string)($emp['mode_ramassage'] ?? 'repere');
+        $modeRamassage = in_array($rawMode, $allowedModes, true) ? $rawMode : 'repere';
+
+        $allowedGpsSources = ['navigateur', 'carte', 'manuel'];
+        $rawGpsSource = isset($b['gps_source']) ? trim((string)$b['gps_source']) : 'manuel';
+        $gpsSource = in_array($rawGpsSource, $allowedGpsSources, true) ? $rawGpsSource : 'manuel';
+
+        $allowedGpsLevels = ['precis', 'moyen', 'faible', 'aucun'];
+        $rawGpsLevel = isset($b['gps_niveau']) ? trim((string)$b['gps_niveau']) : 'precis';
+        $gpsNiveau = in_array($rawGpsLevel, $allowedGpsLevels, true) ? $rawGpsLevel : 'precis';
+
+        $precision = isset($b['precision_m']) && $b['precision_m'] !== '' && is_numeric($b['precision_m'])
+            ? max(1.0, min(5000.0, (float)$b['precision_m']))
+            : 10.0;
+
+        $trunc = static function ($val, int $maxLen): ?string {
+            if ($val === null) {
+                return null;
+            }
+            $s = trim((string)$val);
+            if ($s === '') {
+                return null;
+            }
+            return function_exists('mb_substr') ? mb_substr($s, 0, $maxLen, 'UTF-8') : substr($s, 0, $maxLen);
+        };
+
+        $adresse = $trunc($b['adresse'] ?? ($emp['adresse'] ?? null), 255);
+        $commune = $trunc($b['commune'] ?? ($emp['commune'] ?? null), 120);
+        $daira = $trunc($b['daira'] ?? ($emp['daira'] ?? null), 120);
+        $wilaya = $trunc($b['wilaya'] ?? ($emp['wilaya'] ?? null), 120);
+        $region = $trunc($b['region'] ?? ($emp['region'] ?? null), 120);
+        $repereId = array_key_exists('repere_id', $b) ? $trunc($b['repere_id'], 120) : ($emp['repere_id'] ?? null);
+        $busHabituel = array_key_exists('bus_habituel', $b) ? $trunc($b['bus_habituel'], 120) : ($emp['bus_habituel'] ?? null);
+        $gpsRevalideLe = toMysqlDatetime($b['gps_revalide_le'] ?? gmdate('c'));
+        $gpsRevalidePar = $trunc($b['gps_revalide_par'] ?? 'Portail Employé', 120) ?? 'Portail Employé';
+        $gpsRevalRequise = !empty($b['gps_revalidation_requise']) ? 1 : 0;
+        $consentement = array_key_exists('consentement', $b) ? ($b['consentement'] ? 1 : 0) : 1;
+
+        $st = $pdo->prepare(
+            'UPDATE `employes`
+             SET `latitude` = ?,
+                 `longitude` = ?,
+                 `adresse` = COALESCE(?, `adresse`),
+                 `commune` = COALESCE(?, `commune`),
+                 `daira` = COALESCE(?, `daira`),
+                 `wilaya` = COALESCE(?, `wilaya`),
+                 `region` = COALESCE(?, `region`),
+                 `precision_m` = ?,
+                 `mode_ramassage` = ?,
+                 `repere_id` = ?,
+                 `bus_habituel` = ?,
+                 `gps_source` = ?,
+                 `source_localisation` = ?,
+                 `gps_niveau` = ?,
+                 `gps_revalidation_requise` = ?,
+                 `gps_revalide_le` = ?,
+                 `gps_revalide_par` = ?,
+                 `consentement` = ?,
+                 `version` = `version` + 1,
+                 `updated_at` = UTC_TIMESTAMP()
+             WHERE `id` = ?'
+        );
+        $st->execute([
+            round($lat, 6),
+            round($lng, 6),
+            $adresse,
+            $commune,
+            $daira,
+            $wilaya,
+            $region,
+            $precision,
+            $modeRamassage,
+            $repereId,
+            $busHabituel,
+            $gpsSource,
+            'Saisi Manuel sur APP.',
+            $gpsNiveau,
+            $gpsRevalRequise,
+            $gpsRevalideLe,
+            $gpsRevalidePar,
+            $consentement,
+            (int)$emp['id'],
+        ]);
+
+        $fetch = $pdo->prepare('SELECT `id`, `matricule`, `latitude`, `longitude`, `version`, `updated_at` FROM `employes` WHERE `id` = ? LIMIT 1');
+        $fetch->execute([(int)$emp['id']]);
+        $updatedRow = $fetch->fetch();
+        sendJson([
+            'ok'   => true,
+            'data' => [
+                'id'         => (int)$updatedRow['id'],
+                'matricule'  => (string)$updatedRow['matricule'],
+                'latitude'   => $updatedRow['latitude'] !== null ? (float)$updatedRow['latitude'] : null,
+                'longitude'  => $updatedRow['longitude'] !== null ? (float)$updatedRow['longitude'] : null,
+                'version'    => isset($updatedRow['version']) ? (int)$updatedRow['version'] : 1,
+                'updated_at' => $updatedRow['updated_at'] ?? null,
+            ],
+        ]);
+    }
+
     // -------------------------------------------------------------------------
     // TOUTES LES ROUTES CI-DESSOUS NÉCESSITENT UNE AUTHENTIFICATION BEARER
     // -------------------------------------------------------------------------
