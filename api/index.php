@@ -1,8 +1,14 @@
 <?php
 declare(strict_types=1);
+// Compatibilité PHP 7.4
+if (!function_exists('str_contains')) { function str_contains($h, $n) { return $n === '' || strpos((string)$h, (string)$n) !== false; } }
+if (!function_exists('str_starts_with')) { function str_starts_with($h, $n) { return $n === '' || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0; } }
+if (!function_exists('str_ends_with')) { function str_ends_with($h, $n) { return $n === '' || substr((string)$h, -strlen((string)$n)) === (string)$n; } }
+if (!function_exists('array_is_list')) { function array_is_list(array $a) { if ($a === []) return true; return array_keys($a) === range(0, count($a) - 1); } }
+
 
 /**
- * API Backend Native PHP 7.4+ / 8.x — TransportOptim (Tosyali Algérie)
+ * API Backend Native PHP 8.2+ — TransportOptim (Tosyali Algérie)
  * Base MySQL / MariaDB sur Plesk (PDO + requêtes préparées + utf8mb4)
  *
  * Couvre les 20 tables de database/structure_mysql.sql :
@@ -14,100 +20,28 @@ declare(strict_types=1);
  * non_ramasses, lignes.
  */
 
-// Compatibilité PHP 7.4
-if (!function_exists('str_contains')) {
-    function str_contains($h, $n) {
-        return $n === '' || strpos((string)$h, (string)$n) !== false;
-    }
-}
-if (!function_exists('str_starts_with')) {
-    function str_starts_with($h, $n) {
-        return $n === '' || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0;
-    }
-}
-if (!function_exists('str_ends_with')) {
-    function str_ends_with($h, $n) {
-        return $n === '' || substr((string)$h, -strlen((string)$n)) === (string)$n;
-    }
-}
-if (!function_exists('array_is_list')) {
-    function array_is_list(array $a) {
-        if ($a === []) {
-            return true;
-        }
-        return array_keys($a) === range(0, count($a) - 1);
-    }
-}
-
 require_once __DIR__ . '/config.php';
 
 // -----------------------------------------------------------------------------
-// 1. EN-TÊTES DE SÉCURITÉ & CORS STRICT (same-origin + liste blanche autorisée)
+// 1. EN-TÊTES DE SÉCURITÉ & CORS STRICT (same-origin par défaut)
 // -----------------------------------------------------------------------------
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 header('Cache-Control: no-store, no-cache, must-revalidate');
-header('Vary: Origin');
 
-$origin = rtrim(trim((string)($_SERVER['HTTP_ORIGIN'] ?? '')), '/');
-$host = (string)($_SERVER['HTTP_HOST'] ?? '');
-$corsAllowed = false;
-
-if ($origin !== '' && !preg_match('/[\r\n]/', $origin)) {
-    $originScheme = strtolower((string)(parse_url($origin, PHP_URL_SCHEME) ?? ''));
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$host = $_SERVER['HTTP_HOST'] ?? '';
+if ($origin !== '' && $host !== '') {
     $originHost = parse_url($origin, PHP_URL_HOST);
-
-    if ($originHost !== null && ($originScheme === 'http' || $originScheme === 'https')) {
-        // 1) Same-origin
-        if ($host !== '') {
-            $requestHost = explode(':', $host)[0];
-            if (strcasecmp($originHost, $requestHost) === 0) {
-                $corsAllowed = true;
-            }
-        }
-
-        // 2) Origines explicitement autorisées (AI Studio, aperçus Cloud Run, dev local)
-        if (!$corsAllowed) {
-            $allowedOrigins = [
-                'https://remix-transportoptim-tosyali-alg-rie-2236.ai.studio',
-                'https://ais-dev-jnnzt3ig3qi532sqc4nqh4-906727104427.europe-west2.run.app',
-                'https://ais-pre-jnnzt3ig3qi532sqc4nqh4-906727104427.europe-west2.run.app',
-                'https://transport.opti.geocimetiere.org',
-                'http://localhost:3000',
-                'http://127.0.0.1:3000',
-            ];
-            $envOrigins = trim((string)(getenv('ALLOWED_CORS_ORIGINS') ?: ''));
-            if ($envOrigins !== '') {
-                foreach (explode(',', $envOrigins) as $extraOrigin) {
-                    $extraOrigin = rtrim(trim($extraOrigin), '/');
-                    if ($extraOrigin !== '') {
-                        $allowedOrigins[] = $extraOrigin;
-                    }
-                }
-            }
-
-            foreach ($allowedOrigins as $candidate) {
-                if (strcasecmp($origin, $candidate) === 0) {
-                    $corsAllowed = true;
-                    break;
-                }
-            }
-        }
-
-        // 3) Sous-domaines HTTPS *.ai.studio strictement ancrés
-        if (!$corsAllowed && preg_match('/^https:\/\/[a-z0-9-]+\.ai\.studio$/i', $origin) === 1) {
-            $corsAllowed = true;
-        }
+    $requestHost = explode(':', $host)[0];
+    if ($originHost !== null && strcasecmp($originHost, $requestHost) === 0) {
+        header('Access-Control-Allow-Origin: ' . $origin);
+        header('Vary: Origin');
+        header('Access-Control-Allow-Credentials: true');
+        header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
     }
-}
-
-if ($corsAllowed) {
-    header('Access-Control-Allow-Origin: ' . $origin);
-    header('Access-Control-Allow-Credentials: true');
-    header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
-    header('Access-Control-Max-Age: 86400');
 }
 
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
@@ -589,151 +523,28 @@ try {
         ]);
     }
 
-    if (($segments[0] ?? '') === 'sync-bot' && count($segments) === 2) {
-        $botSub = $segments[1];
-        $defaultBotState = [
-            'botName'              => 'TransportOptim MySQL Plesk Sync',
-            'enabled'              => false,
-            'intervalHours'        => 48,
-            'forceEvenIfIdentical' => false,
-            'isRunning'            => false,
-            'daemonActive'         => false,
-            'startedDaemonAt'      => gmdate('c'),
-            'lastHeartbeatAt'      => gmdate('c'),
-            'lastRunAt'            => null,
-            'nextRunAt'            => gmdate('c'),
-            'nextRunInMs'          => 0,
-            'totalRuns'            => 0,
-            'consecutiveErrors'    => 0,
-            'supabaseHost'         => 'MySQL Plesk (API PHP)',
-            'lastSummary'          => null,
-            'history'              => [],
-        ];
-
-        $loadBotState = function () use ($defaultBotState): array {
-            try {
-                $pdo = getPdo();
-                $st = $pdo->prepare('SELECT `valeur` FROM `parametres_application` WHERE `cle` = ? LIMIT 1');
-                $st->execute(['sync_bot_status']);
-                $raw = $st->fetchColumn();
-                if ($raw !== false && $raw !== null) {
-                    $decoded = decodeJsonColumn($raw, []);
-                    if (is_array($decoded)) {
-                        $merged = array_merge($defaultBotState, $decoded);
-                        $merged['enabled'] = (bool)($merged['enabled'] ?? false);
-                        $merged['forceEvenIfIdentical'] = (bool)($merged['forceEvenIfIdentical'] ?? false);
-                        $merged['intervalHours'] = max(1, min(720, (int)($merged['intervalHours'] ?? 48)));
-                        $merged['daemonActive'] = $merged['enabled'];
-                        $merged['supabaseHost'] = 'MySQL Plesk (API PHP)';
-                        $merged['lastHeartbeatAt'] = gmdate('c');
-                        $nextTs = isset($merged['nextRunAt']) ? strtotime((string)$merged['nextRunAt']) : false;
-                        $merged['nextRunInMs'] = ($merged['enabled'] && $nextTs !== false)
-                            ? max(0, ($nextTs - time()) * 1000)
-                            : 0;
-                        if (!is_array($merged['history'] ?? null)) {
-                            $merged['history'] = [];
-                        }
-                        return $merged;
-                    }
-                }
-            } catch (Throwable $e) {
-                error_log('[TransportOptim API sync-bot load] ' . $e->getMessage());
-            }
-            return $defaultBotState;
-        };
-
-        $saveBotState = function (array $state, string $actor) {
-            $pdo = getPdo();
-            $st = $pdo->prepare(
-                'INSERT INTO `parametres_application` (`cle`, `valeur`, `modifie_par`, `modifie_le`)
-                 VALUES (?, ?, ?, UTC_TIMESTAMP())
-                 ON DUPLICATE KEY UPDATE `valeur` = VALUES(`valeur`), `modifie_par` = VALUES(`modifie_par`), `modifie_le` = UTC_TIMESTAMP()'
-            );
-            $st->execute(['sync_bot_status', toJsonString($state, '{}'), $actor]);
-        };
-
-        if ($botSub === 'status' && $method === 'GET') {
-            sendJson(['ok' => true, 'status' => $loadBotState()]);
-        }
-
-        if ($botSub === 'config' && $method === 'POST') {
-            $claims = requireAuth(['admin']);
-            $b = getRequestBody();
-            $state = $loadBotState();
-            $enabled = isset($b['enabled']) ? (bool)$b['enabled'] : $state['enabled'];
-            $intervalHours = isset($b['intervalHours']) ? max(1, min(720, (int)round((float)$b['intervalHours']))) : $state['intervalHours'];
-            $forceEvenIfIdentical = isset($b['forceEvenIfIdentical']) ? (bool)$b['forceEvenIfIdentical'] : $state['forceEvenIfIdentical'];
-
-            $state['enabled'] = $enabled;
-            $state['daemonActive'] = $enabled;
-            $state['intervalHours'] = $intervalHours;
-            $state['forceEvenIfIdentical'] = $forceEvenIfIdentical;
-            $state['lastHeartbeatAt'] = gmdate('c');
-            if ($enabled) {
-                $state['nextRunAt'] = gmdate('c', time() + ($intervalHours * 3600));
-                $state['nextRunInMs'] = $intervalHours * 3600 * 1000;
-            } else {
-                $state['nextRunInMs'] = 0;
-            }
-
-            $actor = (string)($claims['email'] ?? $claims['nom'] ?? 'admin');
-            $saveBotState($state, $actor);
-
-            sendJson(['ok' => true, 'status' => $state]);
-        }
-
-        if ($botSub === 'run' && $method === 'POST') {
-            $claims = requireAuth(['admin']);
-            $t0 = microtime(true);
-            $startedAt = gmdate('c');
-            $state = $loadBotState();
-            $pdo = getPdo();
-
-            $employesCount = (int)$pdo->query('SELECT COUNT(*) FROM `employes`')->fetchColumn();
-            $pointsCount = (int)$pdo->query('SELECT COUNT(*) FROM `points_ramassage`')->fetchColumn();
-
-            $durationMs = (int)round((microtime(true) - $t0) * 1000);
-            $finishedAt = gmdate('c');
-            $actor = (string)($claims['email'] ?? $claims['nom'] ?? 'admin');
-            $run = [
-                'id'                      => 'run-' . generateUuidV4(),
-                'trigger'                 => 'manual',
-                'actor'                   => $actor,
-                'startedAt'               => $startedAt,
-                'finishedAt'              => $finishedAt,
-                'durationMs'              => $durationMs,
-                'status'                  => 'success',
-                'forceEvenIfIdentical'    => (bool)$state['forceEvenIfIdentical'],
-                'employesRead'            => $employesCount,
-                'employesSynced'          => $employesCount,
-                'employesUnchangedForced' => $state['forceEvenIfIdentical'] ? $employesCount : 0,
-                'pointsRead'              => $pointsCount,
-                'pointsSynced'            => $pointsCount,
-                'pointsUnchangedForced'   => $state['forceEvenIfIdentical'] ? $pointsCount : 0,
-            ];
-
-            $state['lastRunAt'] = $finishedAt;
-            $state['lastHeartbeatAt'] = $finishedAt;
-            $state['totalRuns'] = (int)($state['totalRuns'] ?? 0) + 1;
-            $state['consecutiveErrors'] = 0;
-            $state['lastSummary'] = sprintf(
-                'Contrôle MySQL Plesk OK : %d employés, %d points de ramassage (%d ms).',
-                $employesCount,
-                $pointsCount,
-                $durationMs
-            );
-            $history = is_array($state['history'] ?? null) ? $state['history'] : [];
-            array_unshift($history, $run);
-            $state['history'] = array_slice($history, 0, 30);
-            if ($state['enabled']) {
-                $state['nextRunAt'] = gmdate('c', time() + ((int)$state['intervalHours'] * 3600));
-                $state['nextRunInMs'] = (int)$state['intervalHours'] * 3600 * 1000;
-            }
-
-            $saveBotState($state, $actor);
-
-            sendJson(['ok' => true, 'run' => $run, 'status' => $state]);
-        }
+    if ($route === '/sync-bot/status' && $method === 'GET') {
+        sendJson([
+            'ok' => true,
+            'status' => [
+                'botName'              => 'TransportOptim MySQL Plesk Sync',
+                'enabled'              => false,
+                'intervalHours'        => 48,
+                'forceEvenIfIdentical' => false,
+                'isRunning'            => false,
+                'daemonActive'         => false,
+                'startedDaemonAt'      => gmdate('c'),
+                'lastHeartbeatAt'      => gmdate('c'),
+                'lastRunAt'            => null,
+                'nextRunAt'            => gmdate('c'),
+                'nextRunInMs'          => 0,
+                'totalRuns'            => 0,
+                'consecutiveErrors'    => 0,
+                'supabaseHost'         => 'MySQL Plesk (API PHP)',
+                'lastSummary'          => null,
+                'history'              => [],
+            ],
+        ]);
     }
 
     // -------------------------------------------------------------------------
@@ -1108,13 +919,12 @@ try {
                 'steps'     => $steps,
             ]);
         } catch (Throwable $e) {
-            error_log('[TransportOptim API DB Test] ' . $e->getMessage());
             sendJson([
                 'ok'        => false,
                 'success'   => false,
                 'latencyMs' => (int)round((microtime(true) - $t0) * 1000),
                 'steps'     => $steps,
-                'error'     => 'Échec du test de lecture/écriture MySQL. Consultez les journaux du serveur.',
+                'error'     => $e->getMessage(),
             ], 500);
         }
     }
@@ -1295,11 +1105,8 @@ try {
             $pdo->commit();
             sendJson(['ok' => true, 'inserted' => $inserted, 'updated' => $updated]);
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            error_log('[TransportOptim API employes/batch] ' . $e->getMessage());
-            sendError('Erreur lors de l’enregistrement groupé des employés.', 500);
+            $pdo->rollBack();
+            sendError($e->getMessage(), 500);
         }
     }
 
@@ -1557,11 +1364,8 @@ try {
             $pdo->commit();
             sendJson(['ok' => true, 'inserted' => $inserted, 'updated' => $updated]);
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            error_log('[TransportOptim API points-ramassage/batch] ' . $e->getMessage());
-            sendError('Erreur lors de l’enregistrement groupé des points de ramassage.', 500);
+            $pdo->rollBack();
+            sendError($e->getMessage(), 500);
         }
     }
 
@@ -1639,12 +1443,7 @@ try {
 
     if ($route === '/vehicules/sync' && $method === 'POST') {
         requireAuth(['admin', 'planificateur']);
-        $b = getRequestBody();
-        $items = is_array($b['items'] ?? null) ? $b['items'] : [];
-        $append = !empty($b['append']);
-        $prune = array_key_exists('prune', $b) ? (bool)$b['prune'] : !$append;
-        $pruneBefore = toMysqlDatetime($b['pruneBefore'] ?? null);
-        $serverStartedAt = (string)($pdo->query('SELECT UTC_TIMESTAMP()')->fetchColumn() ?: gmdate('Y-m-d H:i:s'));
+        $items = getRequestBody()['items'] ?? [];
         $pdo->beginTransaction();
         try {
             $keepIds = [];
@@ -1679,22 +1478,16 @@ try {
                     (float)($v['cout_fixe_jour_dzd'] ?? 2000),
                 ]);
             }
-            if ($pruneBefore !== null) {
-                $del = $pdo->prepare('DELETE FROM `vehicules` WHERE `updated_at` < ?');
-                $del->execute([$pruneBefore]);
-            } elseif ($prune && !$append && !empty($keepIds)) {
+            if (!empty($keepIds)) {
                 $ph = implode(',', array_fill(0, count($keepIds), '?'));
                 $del = $pdo->prepare("DELETE FROM `vehicules` WHERE `id` NOT IN ($ph)");
                 $del->execute($keepIds);
             }
             $pdo->commit();
-            sendJson(['ok' => true, 'count' => count($keepIds), 'startedAt' => $serverStartedAt]);
+            sendJson(['ok' => true, 'count' => count($keepIds)]);
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            error_log('[TransportOptim API vehicules/sync] ' . $e->getMessage());
-            sendError('Erreur lors de la synchronisation des véhicules.', 500);
+            $pdo->rollBack();
+            sendError($e->getMessage(), 500);
         }
     }
 
@@ -1715,44 +1508,20 @@ try {
             sendError('E-mail requis.', 400);
         }
         $pwdHash = hashIfProvided($b['password'] ?? $b['mot_de_passe_hash'] ?? null);
-
-        $existing = $pdo->prepare('SELECT `id` FROM `utilisateurs` WHERE LOWER(`email`) = ? LIMIT 1');
-        $existing->execute([$email]);
-        $existingId = $existing->fetchColumn();
-
-        if ($existingId) {
-            $sets = ['`nom` = ?', '`telephone` = ?', '`role` = ?', '`service` = ?', '`statut` = ?'];
-            $params = [
-                (string)($b['nom'] ?? $email),
-                $b['telephone'] ?? null,
-                (string)($b['role'] ?? 'lecteur'),
-                (string)($b['service'] ?? 'Exploitation'),
-                (string)($b['statut'] ?? 'actif'),
-            ];
-            if ($pwdHash !== null && $pwdHash !== '') {
-                $sets[] = '`mot_de_passe_hash` = ?';
-                $params[] = $pwdHash;
-            }
-            $params[] = (int)$existingId;
-            $pdo->prepare('UPDATE `utilisateurs` SET ' . implode(', ', $sets) . ' WHERE `id` = ?')->execute($params);
-            $newId = (int)$existingId;
-        } else {
-            $st = $pdo->prepare(
-                'INSERT INTO `utilisateurs` (`nom`, `email`, `telephone`, `role`, `service`, `statut`, `mot_de_passe_hash`, `created_at`)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
-            );
-            $st->execute([
-                (string)($b['nom'] ?? $email),
-                $email,
-                $b['telephone'] ?? null,
-                (string)($b['role'] ?? 'lecteur'),
-                (string)($b['service'] ?? 'Exploitation'),
-                (string)($b['statut'] ?? 'actif'),
-                $pwdHash,
-            ]);
-            $newId = (int)$pdo->lastInsertId();
-        }
-
+        $st = $pdo->prepare(
+            'INSERT INTO `utilisateurs` (`nom`, `email`, `telephone`, `role`, `service`, `statut`, `mot_de_passe_hash`, `created_at`)
+             VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())'
+        );
+        $st->execute([
+            (string)($b['nom'] ?? $email),
+            $email,
+            $b['telephone'] ?? null,
+            (string)($b['role'] ?? 'lecteur'),
+            (string)($b['service'] ?? 'Exploitation'),
+            (string)($b['statut'] ?? 'actif'),
+            $pwdHash,
+        ]);
+        $newId = (int)$pdo->lastInsertId();
         $fetch = $pdo->prepare('SELECT * FROM `utilisateurs` WHERE `id` = ?');
         $fetch->execute([$newId]);
         sendJson(['ok' => true, 'data' => sanitizeUserRow($fetch->fetch() ?: ['id' => $newId, 'email' => $email, 'nom' => $b['nom'] ?? $email, 'role' => $b['role'] ?? 'lecteur'])], 201);
@@ -1827,125 +1596,12 @@ try {
         }
     }
 
-    if (($segments[0] ?? '') === 'scenarios' && count($segments) === 3 && $method === 'POST') {
-        $scenarioId = urldecode($segments[1]);
-        $sub = $segments[2];
-        if ($sub === 'lignes') {
-            requireAuth(['admin', 'planificateur']);
-            $b = getRequestBody();
-            $items = is_array($b['items'] ?? null) ? $b['items'] : [];
-            $append = !empty($b['append']);
-            if ($scenarioId === '') {
-                sendError('Identifiant de scénario requis.', 400);
-            }
-            $pdo->beginTransaction();
-            try {
-                if (!$append) {
-                    $pdo->prepare('DELETE FROM `lignes_optimisees` WHERE `scenario_id` = ?')->execute([$scenarioId]);
-                }
-                if (!empty($items)) {
-                    $insL = $pdo->prepare(
-                        'INSERT INTO `lignes_optimisees`
-                         (`id`, `scenario_id`, `shift`, `numero`, `nom`, `vehicule_id`, `nom_vehicule`, `type_vehicule`,
-                          `capacite_max`, `sens`, `heure_depart`, `heure_arrivee_site`, `passagers_total`, `couleur_trace`,
-                          `arrets`, `polyline_coords`, `distance_km`, `duree_min`, `taux_remplissage`, `cout_dzd`, `metadata`)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-                    );
-                    foreach ($items as $l) {
-                        $insL->execute([
-                            (string)$l['id'],
-                            $scenarioId,
-                            (string)($l['shift'] ?? 'JOUR'),
-                            (int)($l['numero'] ?? 1),
-                            $l['nom'] ?? null,
-                            $l['vehicule_id'] ?? null,
-                            $l['nom_vehicule'] ?? null,
-                            $l['type_vehicule'] ?? null,
-                            (int)($l['capacite_max'] ?? 29),
-                            (string)($l['sens'] ?? 'aller'),
-                            $l['heure_depart'] ?? null,
-                            $l['heure_arrivee_site'] ?? null,
-                            (int)($l['passagers_total'] ?? 0),
-                            $l['couleur_trace'] ?? null,
-                            toJsonString($l['arrets'] ?? [], '[]'),
-                            toJsonString($l['polyline_coords'] ?? [], '[]'),
-                            (float)($l['distance_km'] ?? 0),
-                            (int)($l['duree_min'] ?? 0),
-                            (float)($l['taux_remplissage'] ?? 0),
-                            (float)($l['cout_dzd'] ?? 0),
-                            toJsonString($l['metadata'] ?? [], '{}'),
-                        ]);
-                    }
-                }
-                $pdo->commit();
-                sendJson(['ok' => true, 'count' => count($items)]);
-            } catch (Throwable $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
-                }
-                error_log('[TransportOptim API scenarios/lignes] ' . $e->getMessage());
-                sendError('Erreur lors de l’enregistrement des lignes du scénario.', 500);
-            }
-        }
-        if ($sub === 'non-ramasses') {
-            requireAuth(['admin', 'planificateur']);
-            $b = getRequestBody();
-            $items = is_array($b['items'] ?? null) ? $b['items'] : [];
-            $append = !empty($b['append']);
-            if ($scenarioId === '') {
-                sendError('Identifiant de scénario requis.', 400);
-            }
-            $pdo->beginTransaction();
-            try {
-                if (!$append) {
-                    $pdo->prepare('DELETE FROM `non_ramasses` WHERE `scenario_id` = ?')->execute([$scenarioId]);
-                }
-                if (!empty($items)) {
-                    $insNR = $pdo->prepare(
-                        'INSERT IGNORE INTO `non_ramasses`
-                         (`id`, `scenario_id`, `employee_id`, `matricule`, `nom`, `groupe`, `shift`, `adresse`,
-                          `commune`, `daira`, `wilaya`, `repere_id`, `motif`, `action_suggeree`, `gps`)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-                    );
-                    foreach ($items as $nr) {
-                        $insNR->execute([
-                            (string)$nr['id'],
-                            $scenarioId,
-                            $nr['employee_id'] ?? null,
-                            (string)($nr['matricule'] ?? ''),
-                            $nr['nom'] ?? null,
-                            $nr['groupe'] ?? null,
-                            (string)($nr['shift'] ?? 'JOUR'),
-                            $nr['adresse'] ?? null,
-                            $nr['commune'] ?? null,
-                            $nr['daira'] ?? null,
-                            $nr['wilaya'] ?? null,
-                            (string)($nr['repere_id'] ?? ''),
-                            (string)($nr['motif'] ?? 'capacite'),
-                            $nr['action_suggeree'] ?? null,
-                            isset($nr['gps']) && $nr['gps'] !== null ? toJsonString($nr['gps'], 'null') : null,
-                        ]);
-                    }
-                }
-                $pdo->commit();
-                sendJson(['ok' => true, 'count' => count($items)]);
-            } catch (Throwable $e) {
-                if ($pdo->inTransaction()) {
-                    $pdo->rollBack();
-                }
-                error_log('[TransportOptim API scenarios/non-ramasses] ' . $e->getMessage());
-                sendError('Erreur lors de l’enregistrement des non-ramassés du scénario.', 500);
-            }
-        }
-    }
-
     if ($route === '/scenarios' && $method === 'POST') {
         requireAuth(['admin', 'planificateur']);
         $b = getRequestBody();
         $sc = $b['scenario'] ?? null;
         $lignes = is_array($b['lignes'] ?? null) ? $b['lignes'] : [];
         $nonRamasses = is_array($b['nonRamasses'] ?? null) ? $b['nonRamasses'] : [];
-        $clearChildren = array_key_exists('clearChildren', $b) ? (bool)$b['clearChildren'] : true;
         if (!is_array($sc) || empty($sc['id'])) {
             sendError('Objet scenario avec id requis.', 400);
         }
@@ -1981,9 +1637,7 @@ try {
                 toMysqlDatetime($sc['cree_le'] ?? null) ?? gmdate('Y-m-d H:i:s'),
             ]);
 
-            if ($clearChildren || !empty($lignes)) {
-                $pdo->prepare('DELETE FROM `lignes_optimisees` WHERE `scenario_id` = ?')->execute([(string)$sc['id']]);
-            }
+            $pdo->prepare('DELETE FROM `lignes_optimisees` WHERE `scenario_id` = ?')->execute([(string)$sc['id']]);
             if (!empty($lignes)) {
                 $insL = $pdo->prepare(
                     'INSERT INTO `lignes_optimisees`
@@ -2019,9 +1673,7 @@ try {
                 }
             }
 
-            if ($clearChildren || !empty($nonRamasses)) {
-                $pdo->prepare('DELETE FROM `non_ramasses` WHERE `scenario_id` = ?')->execute([(string)$sc['id']]);
-            }
+            $pdo->prepare('DELETE FROM `non_ramasses` WHERE `scenario_id` = ?')->execute([(string)$sc['id']]);
             if (!empty($nonRamasses)) {
                 $insNR = $pdo->prepare(
                     'INSERT IGNORE INTO `non_ramasses`
@@ -2058,11 +1710,8 @@ try {
                 'lignesSaved'        => count($lignes),
             ]);
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            error_log('[TransportOptim API scenarios/save] ' . $e->getMessage());
-            sendError('Erreur lors de la sauvegarde du scénario.', 500);
+            $pdo->rollBack();
+            sendError($e->getMessage(), 500);
         }
     }
 
@@ -2077,14 +1726,10 @@ try {
 
     if ($route === '/lignes/sync' && $method === 'POST') {
         requireAuth(['admin', 'planificateur']);
-        $b = getRequestBody();
-        $items = is_array($b['items'] ?? null) ? $b['items'] : [];
-        $append = !empty($b['append']);
+        $items = getRequestBody()['items'] ?? [];
         $pdo->beginTransaction();
         try {
-            if (!$append) {
-                $pdo->exec('DELETE FROM `lignes`');
-            }
+            $pdo->exec('DELETE FROM `lignes`');
             $ins = $pdo->prepare(
                 'INSERT INTO `lignes` (`nom_ligne`, `distance_km`, `scenario_id`, `tranche`, `sens`, `duree_min`, `passagers_total`, `heure_depart`, `heure_arrivee`, `taux_remplissage_pct`)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -2106,11 +1751,8 @@ try {
             $pdo->commit();
             sendJson(['ok' => true, 'count' => count($items)]);
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            error_log('[TransportOptim API lignes/sync] ' . $e->getMessage());
-            sendError('Erreur lors de la synchronisation des lignes.', 500);
+            $pdo->rollBack();
+            sendError($e->getMessage(), 500);
         }
     }
 
@@ -2594,11 +2236,8 @@ try {
                     $pdo->commit();
                     sendJson(['ok' => true, 'count' => count($rows)]);
                 } catch (Throwable $e) {
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                    error_log('[TransportOptim API plannings-reels/lignes] ' . $e->getMessage());
-                    sendError('Erreur lors de l’enregistrement des lignes de planning réel.', 500);
+                    $pdo->rollBack();
+                    sendError($e->getMessage(), 500);
                 }
             }
         }
@@ -2612,14 +2251,10 @@ try {
             }
             if ($method === 'PUT' || $method === 'POST') {
                 requireAuth(['admin', 'planificateur']);
-                $b = getRequestBody();
-                $rejects = is_array($b['rejects'] ?? null) ? $b['rejects'] : [];
-                $append = !empty($b['append']);
+                $rejects = getRequestBody()['rejects'] ?? [];
                 $pdo->beginTransaction();
                 try {
-                    if (!$append) {
-                        $pdo->prepare('DELETE FROM `plannings_reels_rejets` WHERE `import_id` = ?')->execute([$importId]);
-                    }
+                    $pdo->prepare('DELETE FROM `plannings_reels_rejets` WHERE `import_id` = ?')->execute([$importId]);
                     $ins = $pdo->prepare(
                         'INSERT INTO `plannings_reels_rejets` (`import_id`, `numero_ligne`, `matricule_brut`, `motif`, `valeur_brute`)
                          VALUES (?, ?, ?, ?, ?)'
@@ -2636,11 +2271,8 @@ try {
                     $pdo->commit();
                     sendJson(['ok' => true, 'count' => count($rejects)]);
                 } catch (Throwable $e) {
-                    if ($pdo->inTransaction()) {
-                        $pdo->rollBack();
-                    }
-                    error_log('[TransportOptim API plannings-reels/rejets] ' . $e->getMessage());
-                    sendError('Erreur lors de l’enregistrement des rejets d’import.', 500);
+                    $pdo->rollBack();
+                    sendError($e->getMessage(), 500);
                 }
             }
         }
@@ -2681,10 +2313,7 @@ try {
             if ($method === 'POST') {
                 requireAuth(['admin', 'planificateur']);
                 $b = getRequestBody();
-                $parametres = decodeJsonColumn($b['parametres'] ?? null, []);
-                if (!is_array($parametres)) {
-                    $parametres = [];
-                }
+                $parametres = is_array($b['parametres'] ?? null) ? $b['parametres'] : [];
                 $synthese = $b['synthese'] ?? [];
                 $pDebut = $parametres['periodeDebut'] ?? null;
                 $pFin = $parametres['periodeFin'] ?? null;
@@ -2719,16 +2348,7 @@ try {
     sendError("Route API introuvable : $method $route", 404);
 } catch (PDOException $e) {
     error_log('[TransportOptim API PDO] ' . $e->getMessage());
-    $driverCode = (int)($e->errorInfo[1] ?? 0);
-    $code = (int)$e->getCode();
-    $msg = $e->getMessage();
-    if ($driverCode === 1062 || $code === 1062 || strpos($msg, 'Duplicate entry') !== false) {
-        sendError('Un utilisateur ou enregistrement avec cet identifiant ou cet e-mail existe déjà.', 409);
-    } elseif ($driverCode === 1045 || $code === 1045 || strpos($msg, 'Access denied') !== false) {
-        sendError('Erreur de connexion MySQL : vérifiez la configuration serveur.', 500);
-    } else {
-        sendError('Erreur base de données MySQL. Consultez les journaux du serveur.', 500);
-    }
+    sendError('Erreur de base de données MySQL. Vérifiez la configuration api/config.php sur Plesk.', 500);
 } catch (Throwable $e) {
     error_log('[TransportOptim API] ' . $e->getMessage());
     sendError('Erreur interne du serveur API PHP.', 500);
