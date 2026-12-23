@@ -1741,6 +1741,9 @@ export async function fetchAuditLogsFromSupabase(limit = 200): Promise<{
 export async function insertAuditLogToSupabase(
   entry: AuditLogEntry
 ): Promise<{ success: boolean; error?: string }> {
+  if (!getApiAuthToken()) {
+    return { success: false, error: 'Non authentifié' };
+  }
   try {
     await apiFetch('/audit-logs', {
       method: 'POST',

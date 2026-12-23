@@ -199,21 +199,68 @@ function generateUuidV4(): string
 
 function getTokenSecret(): string
 {
+    static $cachedSecret = null;
+    if ($cachedSecret !== null) {
+        return $cachedSecret;
+    }
     $envSecret = getenv('AUTH_TOKEN_SECRET');
     if (is_string($envSecret) && strlen($envSecret) >= 32) {
-        return $envSecret;
+        $cachedSecret = $envSecret;
+        return $cachedSecret;
     }
-    $secretFile = __DIR__ . '/.token_secret';
-    if (is_file($secretFile)) {
-        $stored = trim((string)file_get_contents($secretFile));
-        if (strlen($stored) >= 32) {
-            return $stored;
+
+    global $pdo;
+    if (isset($pdo) && $pdo instanceof PDO) {
+        try {
+            $st = $pdo->prepare("SELECT `valeur` FROM `parametres_application` WHERE `cle` = 'auth_token_secret' LIMIT 1");
+            $st->execute();
+            $val = decodeJsonColumn($st->fetchColumn(), null);
+            if (is_string($val) && strlen($val) >= 32) {
+                $cachedSecret = $val;
+                return $cachedSecret;
+            }
+            $newSecret = bin2hex(random_bytes(32));
+            $ins = $pdo->prepare(
+                "INSERT IGNORE INTO `parametres_application` (`cle`, `valeur`, `modifie_par`, `modifie_le`)
+                 VALUES ('auth_token_secret', ?, 'system', UTC_TIMESTAMP())"
+            );
+            $ins->execute([json_encode($newSecret)]);
+            $st->execute();
+            $valAfter = decodeJsonColumn($st->fetchColumn(), null);
+            if (is_string($valAfter) && strlen($valAfter) >= 32) {
+                $cachedSecret = $valAfter;
+                return $cachedSecret;
+            }
+        } catch (Throwable $e) {
+            // table absente ou non accessible
         }
     }
+
+    $secretFile = __DIR__ . '/.token_secret';
+    if (is_file($secretFile)) {
+        $stored = trim((string)@file_get_contents($secretFile));
+        if (strlen($stored) >= 32) {
+            $cachedSecret = $stored;
+            return $cachedSecret;
+        }
+    }
+
+    $tempFile = sys_get_temp_dir() . '/transportoptim_token_secret';
+    if (is_file($tempFile)) {
+        $stored = trim((string)@file_get_contents($tempFile));
+        if (strlen($stored) >= 32) {
+            $cachedSecret = $stored;
+            return $cachedSecret;
+        }
+    }
+
     $generated = bin2hex(random_bytes(32));
     @file_put_contents($secretFile, $generated, LOCK_EX);
     @chmod($secretFile, 0600);
-    return $generated;
+    @file_put_contents($tempFile, $generated, LOCK_EX);
+    @chmod($tempFile, 0600);
+    $cachedSecret = $generated;
+    return $cachedSecret;
 }
 
 function base64UrlEncode(string $data): string
@@ -249,19 +296,27 @@ function issueAuthToken(array $userRow, int $ttlSeconds = 86400): string
 
 function getBearerToken(): ?string
 {
-    $auth = $_SERVER['HTTP_AUTHORIZATION']
-        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
-        ?? '';
-    if ($auth === '' && function_exists('getallheaders')) {
-        foreach (getallheaders() as $k => $v) {
-            if (strcasecmp($k, 'Authorization') === 0) {
-                $auth = (string)$v;
-                break;
-            }
+    $candidates = [
+        isset($_SERVER['HTTP_AUTHORIZATION']) ? (string)$_SERVER['HTTP_AUTHORIZATION'] : '',
+        isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) ? (string)$_SERVER['REDIRECT_HTTP_AUTHORIZATION'] : '',
+        isset($_SERVER['AUTHORIZATION']) ? (string)$_SERVER['AUTHORIZATION'] : '',
+        isset($_SERVER['REDIRECT_REDIRECT_HTTP_AUTHORIZATION']) ? (string)$_SERVER['REDIRECT_REDIRECT_HTTP_AUTHORIZATION'] : '',
+    ];
+    foreach ($candidates as $auth) {
+        if ($auth !== '' && preg_match('/^Bearer\s+(\S+)$/i', trim($auth), $m)) {
+            return $m[1];
         }
     }
-    if (preg_match('/^Bearer\s+(\S+)$/i', trim($auth), $m)) {
-        return $m[1];
+    $headers = [];
+    if (function_exists('getallheaders')) {
+        $headers = (array)getallheaders();
+    } elseif (function_exists('apache_request_headers')) {
+        $headers = (array)apache_request_headers();
+    }
+    foreach ($headers as $k => $v) {
+        if (strcasecmp((string)$k, 'Authorization') === 0 && preg_match('/^Bearer\s+(\S+)$/i', trim((string)$v), $m)) {
+            return $m[1];
+        }
     }
     return null;
 }
@@ -2292,7 +2347,7 @@ try {
 
     if ($route === '/settings' && $method === 'GET') {
         requireAuth();
-        $rows = $pdo->query('SELECT `cle`, `valeur`, `modifie_par`, `modifie_le` FROM `parametres_application`')->fetchAll();
+        $rows = $pdo->query("SELECT `cle`, `valeur`, `modifie_par`, `modifie_le` FROM `parametres_application` WHERE `cle` <> 'auth_token_secret'")->fetchAll();
         $map = [];
         foreach ($rows as $r) {
             $map[$r['cle']] = decodeJsonColumn($r['valeur'] ?? null, null);
@@ -2306,6 +2361,9 @@ try {
         $cle = trim((string)($b['cle'] ?? ''));
         if ($cle === '') {
             sendError('Clé de paramètre requise.', 400);
+        }
+        if ($cle === 'auth_token_secret') {
+            sendError('Clé système protégée.', 403);
         }
         $pdo->prepare(
             'INSERT INTO `parametres_application` (`cle`, `valeur`, `modifie_par`, `modifie_le`)

@@ -104,7 +104,14 @@ function syncRepereCounts(empList: Employee[], repList: Repere[]): Repere[] {
 
 export default function App() {
   const { appLang, tr, tr3 } = useI18n();
-  const [authSession, setAuthSession] = useState<AuthSession | null>(() => StorageService.getAuthSession());
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => {
+    const stored = StorageService.getAuthSession();
+    if (stored && !getApiAuthToken()) {
+      StorageService.saveAuthSession(null);
+      return null;
+    }
+    return stored;
+  });
   const [publicViewActive, setPublicViewActive] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     const params = new URLSearchParams(window.location.search);
@@ -1936,6 +1943,31 @@ export default function App() {
       setCurrentTab('dashboard');
     }
   }, [authSession, currentTab]);
+
+  // Synchronize auth state immediately when API returns 401 (expired/invalid Bearer token)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleAuthExpired = () => {
+      StorageService.saveAuthSession(null);
+      setAuthSession((prev) => {
+        if (prev) {
+          setPublicViewActive(false);
+          setGlobalToast(
+            tr(
+              'Session expirée — Veuillez vous reconnecter.',
+              'Session expired — Please sign in again.'
+            )
+          );
+          setTimeout(() => setGlobalToast(null), 5000);
+        }
+        return null;
+      });
+    };
+    window.addEventListener('transportoptim:auth-expired', handleAuthExpired);
+    return () => {
+      window.removeEventListener('transportoptim:auth-expired', handleAuthExpired);
+    };
+  }, [tr]);
 
   // PARTIE 1 (NON AUTHENTIFIÉ) : Portail Public Employés ou Portail d'Accès / Connexion Gestion
   if (!authSession) {

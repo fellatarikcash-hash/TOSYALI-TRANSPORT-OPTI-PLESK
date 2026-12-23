@@ -24,6 +24,8 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
     RewriteRule ^storage/ - [F,L]
     RewriteRule ^config(\.local)?\.php$ - [F,L]
     RewriteRule ^index\.php$ - [L]

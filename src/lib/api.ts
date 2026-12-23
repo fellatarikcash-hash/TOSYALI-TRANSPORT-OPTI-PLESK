@@ -18,8 +18,10 @@ export function setApiAuthToken(token: string | null): void {
   if (typeof window !== 'undefined') {
     try {
       if (memoryAuthToken) {
+        localStorage.setItem(TOKEN_STORAGE_KEY, memoryAuthToken);
         sessionStorage.setItem(TOKEN_STORAGE_KEY, memoryAuthToken);
       } else {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
         sessionStorage.removeItem(TOKEN_STORAGE_KEY);
       }
     } catch {
@@ -32,7 +34,9 @@ export function getApiAuthToken(): string | null {
   if (memoryAuthToken) return memoryAuthToken;
   if (typeof window !== 'undefined') {
     try {
-      const stored = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+      const stored =
+        localStorage.getItem(TOKEN_STORAGE_KEY) ||
+        sessionStorage.getItem(TOKEN_STORAGE_KEY);
       if (stored && stored.trim().length > 0) {
         memoryAuthToken = stored.trim();
         return memoryAuthToken;
@@ -48,6 +52,7 @@ export function clearApiAuthToken(): void {
   memoryAuthToken = null;
   if (typeof window !== 'undefined') {
     try {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
       sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     } catch {
       // ignore
@@ -131,8 +136,9 @@ export async function apiFetch<T = any>(
   if (!headers.has('Accept')) {
     headers.set('Accept', 'application/json');
   }
-  if (!skipAuth && memoryAuthToken && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${memoryAuthToken}`);
+  const token = getApiAuthToken();
+  if (!skipAuth && token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
   }
 
   let payload: BodyInit | undefined;
@@ -181,6 +187,17 @@ export async function apiFetch<T = any>(
     }
   }
 
+  if (response.status === 401 && !skipAuth) {
+    clearApiAuthToken();
+    if (typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(new CustomEvent('transportoptim:auth-expired'));
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   if (!response.ok) {
     const errMsg =
       parsed?.error ||
@@ -198,14 +215,25 @@ export async function apiFetchBlob(
 ): Promise<Blob> {
   const url = buildApiUrl(path);
   const headers = new Headers(options.headers || undefined);
-  if (memoryAuthToken && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${memoryAuthToken}`);
+  const token = getApiAuthToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
   }
   const response = await fetch(url, {
     ...options,
     headers,
     credentials: 'same-origin',
   });
+  if (response.status === 401) {
+    clearApiAuthToken();
+    if (typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(new CustomEvent('transportoptim:auth-expired'));
+      } catch {
+        // ignore
+      }
+    }
+  }
   if (!response.ok) {
     throw new ApiError(`Échec téléchargement HTTP ${response.status}`, response.status);
   }
