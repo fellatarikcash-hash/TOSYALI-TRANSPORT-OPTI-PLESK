@@ -43,6 +43,7 @@ import { buildApiUrl } from './lib/api';
 import { clearGpsClassificationCache, classerPrecisionGps, normalizeLocationDataSource } from './lib/gpsPrecision';
 import {
   extractBirthYearFromRow,
+  getEmployeeBirthYear,
   loadLocalBirthYearsMap,
 } from './lib/birthYear';
 import {
@@ -71,6 +72,7 @@ import {
   fetchAuditLogsFromSupabase,
   insertAuditLogToSupabase,
   fetchAppSettingsFromSupabase,
+  submitPublicCollectInSupabase,
   updateEmployeeInSupabase,
   updateUserInSupabase,
   recordUserLastAccessInSupabase,
@@ -1464,9 +1466,11 @@ export default function App() {
       gpsRevalidationRequise: cls.revalidationRequise,
     };
 
+    const hasAuth = Boolean(getApiAuthToken());
+    const offlineActionType: OfflineAction['type'] = hasAuth ? 'employe_update' : 'collecte';
     const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
     if (isOffline) {
-      StorageService.enqueueOfflineAction('employe_update', finalEmp, {
+      StorageService.enqueueOfflineAction(offlineActionType, finalEmp, {
         entityId: finalEmp.badge,
         entityLabel: `${finalEmp.nom} (${finalEmp.badge})`,
         baseUpdatedAt: emp.updatedAt,
@@ -1475,10 +1479,12 @@ export default function App() {
       });
       setOfflineQueue(StorageService.getOfflineQueue());
     } else {
-      const res = await updateEmployeeInSupabase(finalEmp);
+      const res = hasAuth
+        ? await updateEmployeeInSupabase(finalEmp)
+        : await submitPublicCollectInSupabase(finalEmp, getEmployeeBirthYear(finalEmp));
       if (!res.success) {
         if (isNetworkOfflineError(res.error)) {
-          StorageService.enqueueOfflineAction('employe_update', finalEmp, {
+          StorageService.enqueueOfflineAction(offlineActionType, finalEmp, {
             entityId: finalEmp.badge,
             entityLabel: `${finalEmp.nom} (${finalEmp.badge})`,
             baseUpdatedAt: emp.updatedAt,
@@ -1552,7 +1558,10 @@ export default function App() {
       return { success: true };
     }
 
-    const res = await updateEmployeeInSupabase(normalizedEmp);
+    const hasAuth = Boolean(getApiAuthToken());
+    const res = hasAuth
+      ? await updateEmployeeInSupabase(normalizedEmp)
+      : await submitPublicCollectInSupabase(normalizedEmp, getEmployeeBirthYear(normalizedEmp));
     if (!res.success) {
       if (isNetworkOfflineError(res.error)) {
         StorageService.enqueueOfflineAction('collecte', normalizedEmp, {

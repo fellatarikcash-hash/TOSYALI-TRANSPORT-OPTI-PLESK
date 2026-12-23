@@ -7,6 +7,8 @@ import {
   Repere,
   ScenarioOptimisation,
 } from '../types';
+import { getApiAuthToken } from './api';
+import { getEmployeeBirthYear } from './birthYear';
 import { StorageService } from './storage';
 import {
   createEmployeeInSupabase,
@@ -19,6 +21,7 @@ import {
   saveAbsenceToSupabase,
   saveProjectionToSupabase,
   saveScenarioToSupabase,
+  submitPublicCollectInSupabase,
   updateEmployeeInSupabase,
   updateRepereInSupabase,
 } from './supabase';
@@ -196,10 +199,16 @@ async function executeActionOnSupabase(
       const res = await createEmployeeInSupabase(emp);
       return { success: res.success, error: res.error, isOffline: !res.success && isNetworkOfflineError(res.error) };
     }
-    case 'employe_update':
-    case 'collecte': {
+    case 'employe_update': {
       const emp = (action.payload?.employee || action.payload) as Employee;
       const res = await updateEmployeeInSupabase(emp);
+      return { success: res.success, error: res.error, isOffline: !res.success && isNetworkOfflineError(res.error) };
+    }
+    case 'collecte': {
+      const emp = (action.payload?.employee || action.payload) as Employee;
+      const res = getApiAuthToken()
+        ? await updateEmployeeInSupabase(emp)
+        : await submitPublicCollectInSupabase(emp, getEmployeeBirthYear(emp));
       return { success: res.success, error: res.error, isOffline: !res.success && isNetworkOfflineError(res.error) };
     }
     case 'repere_update': {
@@ -239,11 +248,28 @@ async function executeActionOnSupabase(
   }
 }
 
+let activeReplayPromise: Promise<ReplayQueueResult> | null = null;
+
+function isPublicActionType(type: OfflineAction['type']): boolean {
+  return type === 'collecte' || type === 'proposition_position';
+}
+
 /**
  * Replays queued offline actions strictly in order (version / timestamp ascending),
  * ensuring idempotence (no duplicate execution) and conflict detection against server state.
  */
 export async function replayOfflineQueue(actorName?: string): Promise<ReplayQueueResult> {
+  if (activeReplayPromise) {
+    return activeReplayPromise;
+  }
+  activeReplayPromise = replayOfflineQueueInternal(actorName).finally(() => {
+    activeReplayPromise = null;
+  });
+  return activeReplayPromise;
+}
+
+async function replayOfflineQueueInternal(actorName?: string): Promise<ReplayQueueResult> {
+  const hasAuth = Boolean(getApiAuthToken());
   const rawQueue = StorageService.getOfflineQueue();
   const ordered = [...rawQueue].sort((a, b) => {
     if (a.version !== b.version) return a.version - b.version;
@@ -268,6 +294,12 @@ export async function replayOfflineQueue(actorName?: string): Promise<ReplayQueu
       continue;
     }
 
+    // Ne pas envoyer d'opérations réservées à l'administration sans session authentifiée (évite les 401)
+    if (!hasAuth && !isPublicActionType(action.type)) {
+      remaining.push(action);
+      continue;
+    }
+
     // Si une opération est déjà en conflit non résolu, la conserver pour arbitrage utilisateur
     if (action.statut === 'conflit' && action.conflict) {
       remaining.push(action);
@@ -284,7 +316,7 @@ export async function replayOfflineQueue(actorName?: string): Promise<ReplayQueu
     // 1. Vérification de conflit serveur avant d'écrire
     try {
       let conflict: OfflineConflictInfo | null = null;
-      if (action.type === 'employe_update' || action.type === 'collecte') {
+      if (hasAuth && (action.type === 'employe_update' || action.type === 'collecte')) {
         const emp = (action.payload?.employee || action.payload) as Employee;
         if (emp?.badge) {
           const serverRow = await fetchEmployeeServerSnapshot(emp.badge);

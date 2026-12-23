@@ -10,10 +10,13 @@ import {
   adaptLocationToLand,
 } from '../lib/geo';
 import { MapViewer } from '../components/MapViewer';
+import { getApiAuthToken } from '../lib/api';
 import {
   updateEmployeeInSupabase,
+  submitPublicCollectInSupabase,
   fetchEmployeeBirthYearFromSupabase,
   findEmployeeByBadgeFromSupabase,
+  isNetworkOfflineError,
 } from '../lib/supabase';
 import { classerPrecisionGps, clearGpsClassificationCache, GpsNiveau, GpsSource } from '../lib/gpsPrecision';
 import {
@@ -64,7 +67,7 @@ type AuthErrorCode =
   | 'invalid_birth_year_format'
   | 'birth_year_missing_in_db'
   | 'invalid';
-type SubmitErrorCode = 'missing_wilaya' | 'missing_coords';
+type SubmitErrorCode = 'missing_wilaya' | 'missing_coords' | 'server_error';
 type GpsErrorState =
   | { code: 'not_supported' }
   | { code: 'out_of_zone'; frReason?: string }
@@ -124,6 +127,7 @@ export const PublicCollectPage: React.FC<PublicCollectPageProps> = ({
   const [isCapturingGps, setIsCapturingGps] = useState(false);
   const [gpsError, setGpsError] = useState<GpsErrorState | null>(null);
   const [submitErrorCode, setSubmitErrorCode] = useState<SubmitErrorCode | null>(null);
+  const [submitErrorDetail, setSubmitErrorDetail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState<SubmitSuccessState | null>(null);
   const [isDownloadingGuide, setIsDownloadingGuide] = useState(false);
@@ -686,7 +690,9 @@ export const PublicCollectPage: React.FC<PublicCollectPageProps> = ({
       // 1. Direct persistence with 6s timeout guard so UI never hangs
       const persistPromise = onUpdateEmployeeDirect
         ? onUpdateEmployeeDirect(updatedEmployee)
-        : updateEmployeeInSupabase(updatedEmployee);
+        : getApiAuthToken()
+        ? updateEmployeeInSupabase(updatedEmployee)
+        : submitPublicCollectInSupabase(updatedEmployee, getEmployeeBirthYear(updatedEmployee));
 
       const timeoutPromise = new Promise<{ success: boolean; error?: string; isTimeout?: boolean }>((resolve) =>
         setTimeout(() => resolve({ success: false, isTimeout: true }), 6000)
@@ -694,25 +700,36 @@ export const PublicCollectPage: React.FC<PublicCollectPageProps> = ({
 
       const supabaseResult = await Promise.race([persistPromise, timeoutPromise]);
 
-      // 2. Save proposition in audit list
-      onSaveProposition(prop);
-
-      // Update authenticated state & feedback
-      setAuthenticatedEmployee(updatedEmployee);
       setIsSubmitting(false);
 
       if (supabaseResult.success) {
+        onSaveProposition(prop);
+        setAuthenticatedEmployee(updatedEmployee);
+        setSubmitErrorCode(null);
+        setSubmitErrorDetail(null);
         setSubmitSuccess({ code: 'saved_cloud' });
       } else {
-        // 3. Queue offline ONLY when direct remote save did not succeed
-        if (onEnqueueOffline) {
-          onEnqueueOffline('collecte', updatedEmployee);
+        const isTimeout = 'isTimeout' in supabaseResult && Boolean(supabaseResult.isTimeout);
+        const shouldQueueOffline = isTimeout || isNetworkOfflineError(supabaseResult.error);
+        if (shouldQueueOffline) {
+          onSaveProposition(prop);
+          setAuthenticatedEmployee(updatedEmployee);
+          // 3. Queue offline ONLY on real network failure or timeout
+          if (onEnqueueOffline) {
+            onEnqueueOffline('collecte', updatedEmployee);
+          }
+          setSubmitErrorCode(null);
+          setSubmitErrorDetail(null);
+          setSubmitSuccess({
+            code: 'saved_local',
+            isTimeout,
+            detail: supabaseResult.error,
+          });
+        } else {
+          setSubmitSuccess(null);
+          setSubmitErrorDetail(supabaseResult.error || null);
+          setSubmitErrorCode('server_error');
         }
-        setSubmitSuccess({
-          code: 'saved_local',
-          isTimeout: 'isTimeout' in supabaseResult && Boolean(supabaseResult.isTimeout),
-          detail: supabaseResult.error,
-        });
       }
     } catch (err: any) {
       if (onEnqueueOffline) {
@@ -822,6 +839,12 @@ export const PublicCollectPage: React.FC<PublicCollectPageProps> = ({
         'Veuillez définir votre localisation GPS avant de valider (choisissez un arrêt existant, cliquez sur la carte ou saisissez des coordonnées valides).',
         'Please set your GPS location before saving (choose an existing stop, click the map, or enter valid coordinates).',
         'يرجى تحديد الموقع الجغرافي GPS قبل الحفظ (اختر محطة موجودة، انقر على الخريطة أو أدخل إحداثيات صحيحة).'
+      )
+    : submitErrorCode === 'server_error'
+    ? tr3(
+        `Échec d'enregistrement sur le serveur : ${submitErrorDetail || 'veuillez réessayer.'}`,
+        `Server save failed: ${submitErrorDetail || 'please try again.'}`,
+        `فشل الحفظ على الخادم: ${submitErrorDetail || 'يرجى المحاولة مرة أخرى.'}`
       )
     : '';
 

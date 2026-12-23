@@ -756,6 +756,48 @@ export async function updateEmployeeInSupabase(
   }
 }
 
+export async function submitPublicCollectInSupabase(
+  emp: Employee,
+  birthYearOverride?: number
+): Promise<{ success: boolean; data?: any; error?: string; status?: number }> {
+  try {
+    const birthYear = birthYearOverride ?? getEmployeeBirthYear(emp);
+    const payload = {
+      matricule: emp.badge,
+      annee_naissance: birthYear ?? null,
+      latitude: emp.gps?.lat !== undefined ? Number(emp.gps.lat.toFixed(6)) : null,
+      longitude: emp.gps?.lng !== undefined ? Number(emp.gps.lng.toFixed(6)) : null,
+      adresse: cleanAddressString(emp.adresse, emp.commune, emp.wilaya),
+      wilaya: emp.wilaya || null,
+      daira: emp.daira || null,
+      commune: emp.commune || null,
+      region: emp.region || null,
+      mode_ramassage: emp.modeRamassage || 'repere',
+      repere_id: emp.repereId || null,
+      bus_habituel: emp.busHabituel || null,
+      precision_m: emp.gpsPrecision ?? 10,
+      gps_source: emp.gpsSource || 'manuel',
+      gps_niveau: emp.gpsNiveau || 'precis',
+      gps_revalidation_requise: emp.gpsRevalidationRequise ?? false,
+      gps_revalide_le: emp.gpsRevalideLe || new Date().toISOString(),
+      gps_revalide_par: emp.gpsRevalidePar || 'Portail Employé',
+      consentement: emp.consentementDonnees ?? true,
+    };
+    const res = await apiFetch('/public/collect', {
+      method: 'POST',
+      body: payload,
+      skipAuth: true,
+    });
+    return { success: true, data: res?.data };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Erreur enregistrement GPS portail public',
+      status: typeof err?.status === 'number' ? err.status : undefined,
+    };
+  }
+}
+
 export async function deleteEmployeeInSupabase(
   badge: string,
   empId?: string
@@ -1536,6 +1578,9 @@ export async function deleteAbsenceInSupabase(absenceId: string): Promise<{ succ
 
 // Snapshots for offline conflict detection
 export async function fetchEmployeeServerSnapshot(badge: string): Promise<any | null> {
+  if (!getApiAuthToken()) {
+    return null;
+  }
   try {
     const res = await apiFetch(`/employes/find?badge=${encodeURIComponent(badge)}`);
     return res?.data || null;
