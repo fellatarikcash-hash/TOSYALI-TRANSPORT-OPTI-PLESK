@@ -1,5 +1,11 @@
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
     # Ne pas rediriger les requêtes vers l'API PHP ni les fichiers existants
     RewriteRule ^api/ - [L]
     RewriteCond %{REQUEST_FILENAME} -f [OR]
