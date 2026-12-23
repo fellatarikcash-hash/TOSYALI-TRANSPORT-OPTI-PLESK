@@ -14,30 +14,10 @@ declare(strict_types=1);
  * non_ramasses, lignes.
  */
 
-// Compatibilité PHP 7.4
-if (!function_exists('str_contains')) {
-    function str_contains($h, $n) {
-        return $n === '' || strpos((string)$h, (string)$n) !== false;
-    }
-}
-if (!function_exists('str_starts_with')) {
-    function str_starts_with($h, $n) {
-        return $n === '' || strncmp((string)$h, (string)$n, strlen((string)$n)) === 0;
-    }
-}
-if (!function_exists('str_ends_with')) {
-    function str_ends_with($h, $n) {
-        return $n === '' || substr((string)$h, -strlen((string)$n)) === (string)$n;
-    }
-}
-if (!function_exists('array_is_list')) {
-    function array_is_list(array $a) {
-        if ($a === []) {
-            return true;
-        }
-        return array_keys($a) === range(0, count($a) - 1);
-    }
-}
+@ini_set('display_errors', '0');
+error_reporting(E_ALL);
+
+// Compatibilité PHP 7.4 : fonctions natives uniquement (sans mixed, union, match, str_contains, str_starts_with, str_ends_with)
 
 require_once __DIR__ . '/config.php';
 
@@ -374,11 +354,11 @@ function verifyPasswordAgainstRow(string $plain, array $userRow): array
 {
     $stored = trim((string)($userRow['mot_de_passe_hash'] ?? ''));
     if ($stored !== '') {
-        if (str_starts_with($stored, '$2y$') || str_starts_with($stored, '$argon2')) {
+        if (strncmp($stored, '$2y$', 4) === 0 || strncmp($stored, '$argon2', 7) === 0) {
             $ok = password_verify($plain, $stored);
             return ['valid' => $ok, 'usedDefault' => false, 'needsRehash' => $ok && password_needs_rehash($stored, PASSWORD_DEFAULT)];
         }
-        if (str_starts_with($stored, 'sha256:')) {
+        if (strncmp($stored, 'sha256:', 7) === 0) {
             $ok = hash_equals($stored, legacyPhase1Hash($plain));
             return ['valid' => $ok, 'usedDefault' => false, 'needsRehash' => $ok];
         }
@@ -418,7 +398,7 @@ function hashIfProvided(?string $raw): ?string
     if ($raw === null || trim($raw) === '') {
         return null;
     }
-    if (str_starts_with($raw, '$2y$') || str_starts_with($raw, '$argon2') || str_starts_with($raw, 'sha256:')) {
+    if (strncmp($raw, '$2y$', 4) === 0 || strncmp($raw, '$argon2', 7) === 0 || strncmp($raw, 'sha256:', 7) === 0) {
         return $raw;
     }
     return password_hash($raw, PASSWORD_DEFAULT);
@@ -445,13 +425,14 @@ function resolveConfinedStoragePath(string $relativePath): ?string
 {
     $base = getStorageBaseDir();
     $cleanRel = ltrim(str_replace(['\\', "\0"], ['/', ''], $relativePath), '/');
-    if ($cleanRel === '' || str_contains($cleanRel, '..')) {
+    if ($cleanRel === '' || strpos($cleanRel, '..') !== false) {
         return null;
     }
     $target = $base . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel);
     $realParent = realpath(dirname($target));
     if ($realParent !== false) {
-        if ($realParent !== $base && !str_starts_with($realParent, $base . DIRECTORY_SEPARATOR)) {
+        $basePrefix = $base . DIRECTORY_SEPARATOR;
+        if ($realParent !== $base && strncmp($realParent, $basePrefix, strlen($basePrefix)) !== 0) {
             return null;
         }
     }
@@ -842,7 +823,8 @@ try {
                 foreach ($http_response_header ?? [] as $hdr) {
                     if (stripos($hdr, 'Content-Type:') === 0) {
                         $cand = trim(substr($hdr, 13));
-                        if (str_starts_with(strtolower($cand), 'image/')) {
+                        $candLower = strtolower($cand);
+                        if (strncmp($candLower, 'image/', 6) === 0) {
                             $ct = $cand;
                         }
                     }
@@ -1061,8 +1043,8 @@ try {
             $emp['longitude'] !== null ? (float)$emp['longitude'] : null,
             round($lat, 6),
             round($lng, 6),
-            isset($body['precision_m']) ? (float)$body['precision_m'] : 15.0,
-            isset($body['distance_km']) ? (float)$body['distance_km'] : 0.0,
+            isset($body['precision_m']) && $body['precision_m'] !== '' && is_numeric($body['precision_m']) ? (float)$body['precision_m'] : 15.0,
+            isset($body['distance_km']) && $body['distance_km'] !== '' && is_numeric($body['distance_km']) ? (float)$body['distance_km'] : 0.0,
             !empty($body['changement_important']) ? 1 : 0,
             (string)($body['statut'] ?? 'a_valider'),
         ]);
@@ -1226,17 +1208,17 @@ try {
             (string)($b['nom'] ?? 'Collaborateur'),
             $b['prenom'] ?? '',
             $b['adresse'] ?? null,
-            isset($b['latitude']) && $b['latitude'] !== null ? round((float)$b['latitude'], 6) : null,
-            isset($b['longitude']) && $b['longitude'] !== null ? round((float)$b['longitude'], 6) : null,
-            $b['telephone'] ?? null,
+            isset($b['latitude']) && $b['latitude'] !== null && $b['latitude'] !== '' && is_numeric($b['latitude']) ? round((float)$b['latitude'], 6) : null,
+            isset($b['longitude']) && $b['longitude'] !== null && $b['longitude'] !== '' && is_numeric($b['longitude']) ? round((float)$b['longitude'], 6) : null,
+            isset($b['telephone']) && $b['telephone'] !== '' ? $b['telephone'] : null,
             (string)($b['service'] ?? 'G1'),
             (string)($b['statut'] ?? 'Actif'),
-            isset($b['annee_naissance']) && $b['annee_naissance'] !== null ? (int)$b['annee_naissance'] : null,
+            isset($b['annee_naissance']) && $b['annee_naissance'] !== null && $b['annee_naissance'] !== '' && is_numeric($b['annee_naissance']) ? (int)$b['annee_naissance'] : null,
             $b['wilaya'] ?? 'Oran',
             $b['daira'] ?? null,
             $b['commune'] ?? null,
             $b['region'] ?? 'Oran Est',
-            isset($b['precision_m']) && $b['precision_m'] !== null ? (float)$b['precision_m'] : 15.0,
+            isset($b['precision_m']) && $b['precision_m'] !== null && $b['precision_m'] !== '' && is_numeric($b['precision_m']) ? (float)$b['precision_m'] : 15.0,
             (string)($b['mode_ramassage'] ?? 'repere'),
             $b['repere_id'] ?? null,
             $b['bus_habituel'] ?? null,
@@ -1317,17 +1299,17 @@ try {
                     (string)($item['nom'] ?? 'Collaborateur'),
                     $item['prenom'] ?? '',
                     $item['adresse'] ?? null,
-                    isset($item['latitude']) && $item['latitude'] !== null ? round((float)$item['latitude'], 6) : null,
-                    isset($item['longitude']) && $item['longitude'] !== null ? round((float)$item['longitude'], 6) : null,
-                    $item['telephone'] ?? null,
+                    isset($item['latitude']) && $item['latitude'] !== null && $item['latitude'] !== '' && is_numeric($item['latitude']) ? round((float)$item['latitude'], 6) : null,
+                    isset($item['longitude']) && $item['longitude'] !== null && $item['longitude'] !== '' && is_numeric($item['longitude']) ? round((float)$item['longitude'], 6) : null,
+                    isset($item['telephone']) && $item['telephone'] !== '' ? $item['telephone'] : null,
                     (string)($item['service'] ?? 'G1'),
                     (string)($item['statut'] ?? 'Actif'),
-                    isset($item['annee_naissance']) && $item['annee_naissance'] !== null ? (int)$item['annee_naissance'] : null,
+                    isset($item['annee_naissance']) && $item['annee_naissance'] !== null && $item['annee_naissance'] !== '' && is_numeric($item['annee_naissance']) ? (int)$item['annee_naissance'] : null,
                     $item['wilaya'] ?? 'Oran',
                     $item['daira'] ?? null,
                     $item['commune'] ?? null,
                     $item['region'] ?? 'Oran Est',
-                    isset($item['precision_m']) && $item['precision_m'] !== null ? (float)$item['precision_m'] : 15.0,
+                    isset($item['precision_m']) && $item['precision_m'] !== null && $item['precision_m'] !== '' && is_numeric($item['precision_m']) ? (float)$item['precision_m'] : 15.0,
                     (string)($item['mode_ramassage'] ?? 'repere'),
                     $item['repere_id'] ?? null,
                     $item['bus_habituel'] ?? null,
@@ -1378,14 +1360,14 @@ try {
             $mat = trim((string)($it['matricule'] ?? ''));
             if ($mat === '') continue;
             $st->execute([
-                isset($it['latitude']) ? round((float)$it['latitude'], 6) : null,
-                isset($it['longitude']) ? round((float)$it['longitude'], 6) : null,
+                isset($it['latitude']) && $it['latitude'] !== '' && is_numeric($it['latitude']) ? round((float)$it['latitude'], 6) : null,
+                isset($it['longitude']) && $it['longitude'] !== '' && is_numeric($it['longitude']) ? round((float)$it['longitude'], 6) : null,
                 $it['commune'] ?? null,
                 $it['daira'] ?? null,
                 $it['wilaya'] ?? null,
                 $it['region'] ?? null,
                 $it['adresse'] ?? null,
-                isset($it['precision_m']) ? (float)$it['precision_m'] : null,
+                isset($it['precision_m']) && $it['precision_m'] !== '' && is_numeric($it['precision_m']) ? (float)$it['precision_m'] : null,
                 $it['gps_source'] ?? null,
                 $it['source_localisation'] ?? null,
                 $it['gps_niveau'] ?? null,
@@ -1434,15 +1416,15 @@ try {
                     $sets[] = "`$col` = ?";
                     $val = $b[$col];
                     if ($col === 'latitude' || $col === 'longitude') {
-                        $params[] = $val !== null ? round((float)$val, 6) : null;
+                        $params[] = ($val !== null && $val !== '' && is_numeric($val)) ? round((float)$val, 6) : null;
                     } elseif ($col === 'gps_revalidation_requise' || $col === 'consentement') {
                         $params[] = $val === null ? null : ($val ? 1 : 0);
                     } elseif ($col === 'gps_revalide_le') {
                         $params[] = toMysqlDatetime($val);
                     } elseif ($col === 'annee_naissance') {
-                        $params[] = $val !== null ? (int)$val : null;
+                        $params[] = ($val !== null && $val !== '' && is_numeric($val)) ? (int)$val : null;
                     } elseif ($col === 'precision_m') {
-                        $params[] = $val !== null ? (float)$val : null;
+                        $params[] = ($val !== null && $val !== '' && is_numeric($val)) ? (float)$val : null;
                     } else {
                         $params[] = $val;
                     }
@@ -1730,8 +1712,8 @@ try {
                     $v['immatriculation'] ?? null,
                     (string)($v['statut'] ?? 'disponible'),
                     (string)($v['prestataire'] ?? 'Transport Tosyali Interne'),
-                    (float)($v['cout_km_dzd'] ?? 85),
-                    (float)($v['cout_fixe_jour_dzd'] ?? 2000),
+                    isset($v['cout_km_dzd']) && $v['cout_km_dzd'] !== '' && is_numeric($v['cout_km_dzd']) ? (float)$v['cout_km_dzd'] : 85.0,
+                    isset($v['cout_fixe_jour_dzd']) && $v['cout_fixe_jour_dzd'] !== '' && is_numeric($v['cout_fixe_jour_dzd']) ? (float)$v['cout_fixe_jour_dzd'] : 2000.0,
                 ]);
             }
             if ($pruneBefore !== null) {
@@ -2147,15 +2129,15 @@ try {
             foreach ($items as $it) {
                 $ins->execute([
                     (string)($it['nom_ligne'] ?? 'Ligne'),
-                    isset($it['distance_km']) ? (float)$it['distance_km'] : null,
+                    isset($it['distance_km']) && $it['distance_km'] !== '' && is_numeric($it['distance_km']) ? (float)$it['distance_km'] : null,
                     $it['scenario_id'] ?? null,
                     (string)($it['tranche'] ?? 'JOUR'),
                     (string)($it['sens'] ?? 'aller'),
-                    isset($it['duree_min']) ? (int)$it['duree_min'] : null,
-                    isset($it['passagers_total']) ? (int)$it['passagers_total'] : null,
-                    $it['heure_depart'] ?? null,
+                    isset($it['duree_min']) && $it['duree_min'] !== '' && is_numeric($it['duree_min']) ? (int)$it['duree_min'] : null,
+                    isset($it['passagers_total']) && $it['passagers_total'] !== '' && is_numeric($it['passagers_total']) ? (int)$it['passagers_total'] : null,
+                    isset($it['heure_depart']) && $it['heure_depart'] !== '' ? $it['heure_depart'] : null,
                     (string)($it['heure_arrivee'] ?? '07:45'),
-                    isset($it['taux_remplissage_pct']) ? (float)$it['taux_remplissage_pct'] : null,
+                    isset($it['taux_remplissage_pct']) && $it['taux_remplissage_pct'] !== '' && is_numeric($it['taux_remplissage_pct']) ? (float)$it['taux_remplissage_pct'] : null,
                 ]);
             }
             $pdo->commit();
@@ -2297,12 +2279,12 @@ try {
             (string)($b['employee_id'] ?? ''),
             (string)($b['badge'] ?? ''),
             (string)($b['nom'] ?? ''),
-            $b['ancienne_lat'] !== null ? (float)$b['ancienne_lat'] : null,
-            $b['ancienne_lng'] !== null ? (float)$b['ancienne_lng'] : null,
-            (float)($b['nouvelle_lat'] ?? 0),
-            (float)($b['nouvelle_lng'] ?? 0),
-            (float)($b['precision_m'] ?? 15),
-            (float)($b['distance_km'] ?? 0),
+            isset($b['ancienne_lat']) && $b['ancienne_lat'] !== null && $b['ancienne_lat'] !== '' && is_numeric($b['ancienne_lat']) ? (float)$b['ancienne_lat'] : null,
+            isset($b['ancienne_lng']) && $b['ancienne_lng'] !== null && $b['ancienne_lng'] !== '' && is_numeric($b['ancienne_lng']) ? (float)$b['ancienne_lng'] : null,
+            isset($b['nouvelle_lat']) && is_numeric($b['nouvelle_lat']) ? (float)$b['nouvelle_lat'] : 0.0,
+            isset($b['nouvelle_lng']) && is_numeric($b['nouvelle_lng']) ? (float)$b['nouvelle_lng'] : 0.0,
+            isset($b['precision_m']) && $b['precision_m'] !== '' && is_numeric($b['precision_m']) ? (float)$b['precision_m'] : 15.0,
+            isset($b['distance_km']) && $b['distance_km'] !== '' && is_numeric($b['distance_km']) ? (float)$b['distance_km'] : 0.0,
             !empty($b['changement_important']) ? 1 : 0,
             (string)($b['statut'] ?? 'a_valider'),
             toMysqlDatetime($b['date_proposition'] ?? null) ?? gmdate('Y-m-d H:i:s'),
@@ -2489,11 +2471,24 @@ try {
                 $params = [];
                 foreach ($allowed as $col) {
                     if (array_key_exists($col, $b)) {
-                        $sets[] = "`$col` = ?";
-                        $params[] = $b[$col];
+                        $val = $b[$col];
+                        if ($col === 'periode_debut' || $col === 'periode_fin') {
+                            $parsedDate = toMysqlDate($val);
+                            if ($parsedDate !== null) {
+                                $sets[] = "`$col` = ?";
+                                $params[] = $parsedDate;
+                            }
+                        } elseif ($col === 'nb_lignes' || $col === 'nb_employes' || $col === 'nb_rejets') {
+                            $sets[] = "`$col` = ?";
+                            $params[] = (int)$val;
+                        } else {
+                            $sets[] = "`$col` = ?";
+                            $params[] = $val === '' ? null : $val;
+                        }
                     }
                 }
                 if (!empty($sets)) {
+                    $sets[] = '`version` = `version` + 1';
                     $sets[] = '`updated_at` = UTC_TIMESTAMP()';
                     $params[] = $importId;
                     $pdo->prepare('UPDATE `plannings_reels_imports` SET ' . implode(', ', $sets) . ' WHERE `id` = ?')->execute($params);
@@ -2596,6 +2591,8 @@ try {
                         @unlink($target);
                     }
                 }
+                $pdo->prepare('UPDATE `plannings_reels_imports` SET `fichier_chemin` = NULL, `updated_at` = UTC_TIMESTAMP() WHERE `id` = ?')
+                    ->execute([$importId]);
                 sendJson(['ok' => true]);
             }
         }
@@ -2636,17 +2633,30 @@ try {
                            `code_origine` = VALUES(`code_origine`),
                            `groupe_reel` = VALUES(`groupe_reel`)'
                     );
+                    $allowedPostes = ['JOUR', 'SOIR', 'NUIT', 'REPOS', 'ABSENT'];
+                    $allowedMotifs = ['conge', 'maladie', 'formation', 'mission', 'autre'];
                     foreach ($rows as $r) {
                         $dateJour = toMysqlDate($r['date_jour'] ?? null);
                         if ($dateJour === null) continue;
+                        $poste = strtoupper(trim((string)($r['poste_reel'] ?? 'JOUR')));
+                        if (!in_array($poste, $allowedPostes, true)) {
+                            $poste = 'JOUR';
+                        }
+                        $motifRaw = isset($r['motif_absence']) ? strtolower(trim((string)$r['motif_absence'])) : '';
+                        $motif = null;
+                        if ($motifRaw !== '') {
+                            $motif = in_array($motifRaw, $allowedMotifs, true) ? $motifRaw : 'autre';
+                        }
+                        $codeOrig = isset($r['code_origine']) && trim((string)$r['code_origine']) !== '' ? (string)$r['code_origine'] : null;
+                        $groupeReel = isset($r['groupe_reel']) && trim((string)$r['groupe_reel']) !== '' ? (string)$r['groupe_reel'] : null;
                         $ins->execute([
                             $importId,
                             (string)($r['matricule'] ?? ''),
                             $dateJour,
-                            (string)($r['poste_reel'] ?? 'JOUR'),
-                            $r['motif_absence'] ?? null,
-                            $r['code_origine'] ?? null,
-                            $r['groupe_reel'] ?? null,
+                            $poste,
+                            $motif,
+                            $codeOrig,
+                            $groupeReel,
                         ]);
                     }
                     $pdo->commit();
@@ -2682,13 +2692,20 @@ try {
                         'INSERT INTO `plannings_reels_rejets` (`import_id`, `numero_ligne`, `matricule_brut`, `motif`, `valeur_brute`)
                          VALUES (?, ?, ?, ?, ?)'
                     );
+                    $allowedRejetMotifs = ['matricule_inconnu', 'date_invalide', 'code_inconnu', 'doublon', 'hors_periode'];
                     foreach ($rejects as $r) {
+                        $rejetMotif = trim((string)($r['motif'] ?? 'code_inconnu'));
+                        if (!in_array($rejetMotif, $allowedRejetMotifs, true)) {
+                            $rejetMotif = 'code_inconnu';
+                        }
+                        $matBrut = isset($r['matricule_brut']) && trim((string)$r['matricule_brut']) !== '' ? (string)$r['matricule_brut'] : null;
+                        $valBrute = isset($r['valeur_brute']) && trim((string)$r['valeur_brute']) !== '' ? (string)$r['valeur_brute'] : null;
                         $ins->execute([
                             $importId,
                             (int)($r['numero_ligne'] ?? 0),
-                            $r['matricule_brut'] ?? null,
-                            (string)($r['motif'] ?? 'code_inconnu'),
-                            $r['valeur_brute'] ?? null,
+                            $matBrut,
+                            $rejetMotif,
+                            $valBrute,
                         ]);
                     }
                     $pdo->commit();
@@ -2760,7 +2777,7 @@ try {
                 }
                 if ($existingId !== null) {
                     $pdo->prepare(
-                        'UPDATE `analyses_planning_reel` SET `parametres` = ?, `synthese` = ?, `cree_le` = UTC_TIMESTAMP(), `updated_at` = UTC_TIMESTAMP() WHERE `id` = ?'
+                        'UPDATE `analyses_planning_reel` SET `parametres` = ?, `synthese` = ?, `version` = `version` + 1, `cree_le` = UTC_TIMESTAMP(), `updated_at` = UTC_TIMESTAMP() WHERE `id` = ?'
                     )->execute([toJsonString($parametres, '{}'), toJsonString($synthese, '{}'), $existingId]);
                     sendJson(['ok' => true, 'id' => $existingId]);
                 }

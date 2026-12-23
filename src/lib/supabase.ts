@@ -1505,6 +1505,7 @@ export async function saveAbsenceToSupabase(
   creePar?: string
 ): Promise<{ success: boolean; data?: AbsencePlanifiee; error?: string; isOffline?: boolean }> {
   try {
+    const nextVersion = (absence.version || 0) + 1;
     await apiFetch('/absences', {
       method: 'POST',
       body: {
@@ -1514,11 +1515,11 @@ export async function saveAbsenceToSupabase(
         date_debut: absence.dateDebut,
         date_fin: absence.dateFin,
         motif: absence.motif,
-        version: (absence.version || 0) + 1,
+        version: nextVersion,
         cree_par: creePar || absence.creePar || 'Planificateur',
       },
     });
-    return { success: true, data: absence };
+    return { success: true, data: { ...absence, version: nextVersion } };
   } catch (err: any) {
     return { success: false, error: err?.message, isOffline: isNetworkOfflineError(err) };
   }

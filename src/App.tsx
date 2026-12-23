@@ -1589,7 +1589,11 @@ export default function App() {
     const updated = [prop, ...propositions];
     setPropositions(updated);
     StorageService.savePropositions(updated);
-    savePropositionToSupabase(prop).catch(() => {});
+    void savePropositionToSupabase(prop).then((res) => {
+      if (!res.success) {
+        setSyncError(`Échec d’enregistrement de la proposition ${prop.badge} dans MySQL Plesk : ${res.error || 'erreur inconnue'}`);
+      }
+    });
     handleLogAudit('PROPOSITION_NOUVELLE_POSITION', prop.badge, `Proposition enregistrée au statut à valider.`);
   };
 
