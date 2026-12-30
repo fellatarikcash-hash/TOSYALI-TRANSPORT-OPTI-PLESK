@@ -75,8 +75,8 @@ if ($origin !== '' && !preg_match('/[\r\n]/', $origin)) {
             }
         }
 
-        // 3) Sous-domaines HTTPS *.ai.studio et *.run.app strictement ancrés
-        if (!$corsAllowed && (preg_match('/^https:\/\/[a-z0-9-]+\.ai\.studio$/i', $origin) === 1 || preg_match('/^https:\/\/[a-z0-9-]+\.(?:europe-west2\.)?run\.app$/i', $origin) === 1)) {
+        // 3) Sous-domaines HTTPS *.ai.studio strictement ancrés (les URLs Cloud Run de cette app sont listées explicitement ci-dessus)
+        if (!$corsAllowed && preg_match('/^https:\/\/[a-z0-9-]+\.ai\.studio$/i', $origin) === 1) {
             $corsAllowed = true;
         }
     }
