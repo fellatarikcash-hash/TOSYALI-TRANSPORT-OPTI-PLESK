@@ -275,6 +275,13 @@ export async function loginViaPhpApi(identifier: string, password: string): Prom
     };
   } catch (err: any) {
     const status = Number(err?.status || 0);
+    if (err?.code === 'BOT_PROTECTION_BLOCKED') {
+      return {
+        success: false,
+        apiUnavailable: false,
+        error: err?.message || "Accès à l'API Plesk bloqué par la protection anti-bot Imunify360.",
+      };
+    }
     if (status === 401 || status === 403 || status === 400) {
       return { success: false, error: err?.message || 'Identifiants invalides.' };
     }

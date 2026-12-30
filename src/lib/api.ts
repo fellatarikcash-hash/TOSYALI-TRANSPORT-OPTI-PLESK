@@ -199,11 +199,19 @@ export async function apiFetch<T = any>(
   }
 
   if (!response.ok) {
-    const errMsg =
+    const rawErrMsg =
       parsed?.error ||
       parsed?.message ||
       `Erreur API HTTP ${response.status}`;
-    throw new ApiError(errMsg, response.status, parsed?.code);
+    const lowerErr = String(rawErrMsg).toLowerCase();
+    if (lowerErr.includes('imunify360') || lowerErr.includes('bot-protection')) {
+      throw new ApiError(
+        "Accès à l'API Plesk bloqué par la protection anti-bot Imunify360. Demandez à Icosnet d'exclure /api/*.",
+        response.status,
+        'BOT_PROTECTION_BLOCKED'
+      );
+    }
+    throw new ApiError(rawErrMsg, response.status, parsed?.code);
   }
 
   return parsed as T;
