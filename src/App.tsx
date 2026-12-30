@@ -1611,9 +1611,6 @@ export default function App() {
   const lastSeenBotRunRef = useRef<string | null>(null);
 
   const handleRefreshFromSupabase = useCallback(async () => {
-    if (!getApiAuthToken()) {
-      return;
-    }
     try {
       const [
         sbEmps,
