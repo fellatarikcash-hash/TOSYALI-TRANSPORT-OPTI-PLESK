@@ -2,7 +2,6 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 
 async function startServer(): Promise<void> {
   const app = express();
@@ -236,6 +235,7 @@ async function startServer(): Promise<void> {
   });
 
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -263,4 +263,7 @@ async function startServer(): Promise<void> {
   });
 }
 
-void startServer();
+void startServer().catch((err) => {
+  console.error('[Server] Échec du démarrage TransportOptim :', err);
+  process.exit(1);
+});

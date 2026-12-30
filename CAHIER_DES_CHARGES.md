@@ -241,3 +241,25 @@ Les 4 seuils sont configurables dans **Paramètres Système** et recalculent imm
 15. **Confidentialité `lecteur` & benchmarks** : sous le rôle `lecteur`, les actions d'import/création sont absentes et aucune coordonnée GPS brute ni aucun numéro de téléphone n'est exposé dans la vue « Analyse selon planning réel » ou ses exports ; les mesures réelles de performance (500, 2 000 et 5 000 employés × 90 jours) sont documentées dans `docs/BENCHMARKS_PLANNING_REEL.md`.
 16. **Suite de tests automatisés `v3.8-stable`** : **40/40** tests unitaires Vitest et **11/11** parcours E2E Playwright validés sans erreur, ainsi que la conformité **14/14** des tables SQL Supabase.
 
+---
+
+## 7. Journal de Révision `v3.9-stable` (2026-12-30) — Architecture Plesk / AI Studio & Contrôles Obligatoires
+
+### 7.1 Répartition exacte des hébergements
+- **Application publiée AI Studio (`https://ttaopti.ai.studio`)** : hébergée sur l'infrastructure **Google Frontend / Cloud Run** (processus `node server.ts` servant `dist/` + proxy tuiles/OSRM).
+- **Serveur API & Base MySQL (`https://transport.opti.geocimetiere.org/api`)** : hébergé sur **Plesk** (`nginx` / `PleskLin`, **PHP 7.4.33** strict, PDO MySQL `utf8mb4`).
+- **Protection bot Plesk (`Imunify360 WebShield / wsidchk`)** : les requêtes `fetch` cross-origin non exemptées depuis AI Studio ou `curl` peuvent recevoir un défi HTML (`One moment, please...`) au lieu de JSON, provoquant `TypeError: Failed to fetch` côté navigateur. Le domaine principal (`same-origin`) franchit le défi une fois le navigateur validé.
+
+### 7.2 Changements vérifiés (2026-12-30)
+- **`src/App.tsx`** : garde `if (!getApiAuthToken()) return;` en tête de `handleRefreshFromSupabase` pour supprimer les rafales `401` sur les routes admin lorsque l'utilisateur est sur le portail public (`?public=1`) ou déconnecté.
+- **`api/index.php`** : maintien de la compatibilité stricte PHP 7.4.33 (`declare(strict_types=1);`, aucune syntaxe PHP 8, aucune fuite `$e->getMessage()`), route publique dédiée `POST /api/public/collect` (validation matricule + année de naissance + bornes GPS Algérie), et **liste blanche CORS stricte** (orig. AI Studio `*.ai.studio` + URLs Cloud Run explicites de cette application uniquement, sans wildcard `*.run.app`).
+- **`src/lib/supabase.ts`** : conservation des erreurs réseau propagées (`TypeError: Failed to fetch`) conformément au contrat des tests de régression.
+- **`server.ts`** : chargement dynamique (`await import('vite')`) uniquement hors production (`!isProd`) et journalisation propre des erreurs fatales au démarrage pour fiabiliser les démarrages à froid Cloud Run.
+
+### 7.3 Protocole de contrôle obligatoire après chaque modification
+1. Tests unitaires & régression : `npx vitest run` (**43/43** requis).
+2. Contrôle TypeScript strict : `npm run lint` (`tsc --noEmit`).
+3. Compilation production : `npm run build` (`vite build`, vérifier `dist/index.html`).
+4. Vérification serveur production : démarrage court `NODE_ENV=production node server.ts` (`GET /` → `200`, `GET /api/health` → `200`).
+5. Audit statique PHP 7.4.33 (`api/index.php`, `api/config.php`) : `declare(strict_types=1);`, zéro mot-clé/fonction PHP 8, zéro fuite `getMessage()`, delta accolades = `0` (et `php -l` réel exécuté par `.github/workflows/build-plesk.yml`).
+6. Vérification de disponibilité en ligne : contrôler le code HTTP de `https://ttaopti.ai.studio` et l'absence de défi HTML (`wsidchk`) sur `https://transport.opti.geocimetiere.org/api/health`.
