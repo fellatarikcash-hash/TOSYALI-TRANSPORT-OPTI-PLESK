@@ -1,7 +1,7 @@
 # Cahier des Charges Fonctionnel & Technique — TransportOptim (Tosyali Algérie)
 
-**Version :** 3.8-stable (Carte Repères enrichie, Portail Public PDF/QR & Résilience Serveur Supabase)  
-**Date de révision :** 2026-12-10  
+**Version :** 3.9-stable (Migration Backend PHP 7.4.33 & MySQL Plesk, Chunks ModSecurity & Portail Public Sécurisé)  
+**Date de révision :** 2026-12-30  
 **Site industriel cible :** Complexe Sidérurgique Tosyali Algérie — Zone Industrielle de Bethioua, Wilaya d'Oran (`35.77326, -0.26139`)  
 **Bassin de couverture :** Oran (31), Mostaganem (27), Mascara (29), Relizane (48), Sidi Bel Abbès (22), Aïn Témouchent (46)
 
